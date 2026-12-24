@@ -56,6 +56,8 @@ def find(text, seconds=30, last=False):
             return hits[-1 if last else 0]
         time.sleep(1)
     shot("failed")
+    print(focus())
+    print("\n".join(adb("logcat", "-d", "-t", "4000").splitlines()[-120:]))
     raise SystemExit(f"Couldn't find {text!r}. On screen: {[n.get('text') for n in nodes() if n.get('text')]}")
 
 
@@ -70,8 +72,23 @@ def type_text(text):
     time.sleep(1)
 
 
+def focus():
+    return "\n".join(line.strip() for line in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in line)
+
+
 def start():
+    """Opens the app and waits until it has the screen and has stopped changing. A phone that has only just
+    booted is still busy, and a tap sent before then can be lost."""
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    before, end = None, time.time() + 60
+    while time.time() < end:
+        now = [(n.get("text"), n.get("bounds")) for n in nodes()] if APP in focus() else None
+        if now and now == before:
+            return
+        before = now
+        time.sleep(2)
+    shot("failed")
+    raise SystemExit(f"The app never settled. {focus()}")
 
 
 adb("install", "-r", APK)
