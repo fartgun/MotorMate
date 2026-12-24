@@ -1,0 +1,17 @@
+{
+  "app": "MotorMate",
+  "version": 1,
+  "vehicles": [
+    { "id": "example-car", "name": "Example hatchback", "make": "Example", "model": "Hatch", "year": 2015, "engine": "1.2", "fuel": "Petrol", "gearbox": "Manual", "createdAt": 1 }
+  ],
+  "jobs": [
+    { "id": "example-job", "vehicleId": "example-car", "name": "Oil and filter change", "system": "OIL", "everyMiles": 6000, "everyMonths": 12, "ruleSource": "Example only" }
+  ],
+  "entries": [
+    { "id": "example-1", "vehicleId": "example-car", "type": "PURCHASE", "date": "2026-01-05", "odometer": 60000, "costPence": 150000, "createdAt": 1 },
+    { "id": "example-2", "vehicleId": "example-car", "type": "SERVICE", "date": "2026-03-01", "dateApprox": true, "odometer": 61500, "title": "Oil and filter change", "createdAt": 2 },
+    { "id": "example-3", "vehicleId": "example-car", "type": "FAULT", "date": "2026-05-20", "createdAt": 3 }
+  ],
+  "services": [ { "entryId": "example-2", "system": "OIL", "jobId": "example-job", "oilChange": true } ],
+  "faults": [ { "entryId": "example-3", "code": "P0016", "action": "SEEN" } ]
+}

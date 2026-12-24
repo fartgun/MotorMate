@@ -1,0 +1,49 @@
+package uk.motormate.app
+
+import uk.motormate.app.data.Entry
+import uk.motormate.app.data.FaultDetail
+import uk.motormate.app.data.FullEntry
+import uk.motormate.app.data.Job
+import uk.motormate.app.data.OilDetail
+import uk.motormate.app.data.Part
+import uk.motormate.app.data.PartEvent
+import uk.motormate.app.data.RenewalDetail
+import uk.motormate.app.data.ServiceDetail
+import uk.motormate.app.data.ShiftDetail
+import uk.motormate.app.data.SymptomDetail
+import uk.motormate.app.data.Vehicle
+import uk.motormate.app.domain.CarData
+import uk.motormate.app.domain.CarView
+import uk.motormate.core.CarSystem
+import uk.motormate.core.EntryType
+import uk.motormate.core.FaultAction
+import uk.motormate.core.OilAction
+import java.time.LocalDate
+
+/** A made-up car. Real history never belongs in the repository. */
+object Example {
+    val today: LocalDate = LocalDate.parse("2026-06-30")
+    val car = Vehicle("car", "Example hatchback", make = "Example", model = "Hatch", year = 2015, engine = "1.2", fuel = "Petrol", gearbox = "Manual", createdAt = 1)
+
+    fun entry(id: String, type: EntryType, date: String, miles: Int? = null, title: String = "", pence: Int? = null) =
+        Entry(id, car.id, type, LocalDate.parse(date), odometer = miles, title = title, costPence = pence, createdAt = 1)
+
+    val job = Job("oilJob", car.id, "Oil and filter change", CarSystem.OIL, everyMiles = 6000, everyMonths = 12, ruleSource = "My own choice")
+    val pads = Part("pads", car.id, "Front brake pads", CarSystem.BRAKES, brand = "Example Brakes", pricePence = 3200)
+
+    val entries = listOf(
+        FullEntry(entry("buy", EntryType.PURCHASE, "2026-01-05", 60_000, pence = 150_000)),
+        FullEntry(entry("mot", EntryType.MOT, "2026-01-20", 60_400), renewal = RenewalDetail("mot", LocalDate.parse("2026-07-20"), true)),
+        FullEntry(entry("oil", EntryType.SERVICE, "2026-03-01", 61_500, "Oil and filter change", 3500), service = ServiceDetail("oil", CarSystem.OIL, "oilJob", true)),
+        FullEntry(entry("pads", EntryType.PART_FITTED, "2026-04-01", 62_300, pence = 3200), partEvent = PartEvent("pads", "pads")),
+        FullEntry(entry("seen", EntryType.FAULT, "2026-05-20"), fault = FaultDetail("seen", "P0016", FaultAction.SEEN)),
+        FullEntry(entry("cleared", EntryType.FAULT, "2026-06-01", 64_000), fault = FaultDetail("cleared", "P0016", FaultAction.CLEARED)),
+        FullEntry(entry("back", EntryType.FAULT, "2026-06-04", 64_120), fault = FaultDetail("back", "P0016", FaultAction.SEEN)),
+        FullEntry(entry("dip", EntryType.OIL, "2026-06-10", 64_300), oil = OilDetail("dip", OilAction.LEVEL, 45)),
+        FullEntry(entry("noise", EntryType.SYMPTOM, "2026-06-12", title = "Rattle over bumps"), symptom = SymptomDetail("noise", CarSystem.BODY)),
+        FullEntry(entry("work", EntryType.SHIFT, "2026-06-20", 64_900, pence = null), shift = ShiftDetail("work", "workmate:1", "Pizza place", 64_850, 500, 14, 2100)),
+    )
+
+    fun data(extra: List<FullEntry> = emptyList()) = CarData(car, entries + extra, listOf(pads), listOf(job))
+    fun view(extra: List<FullEntry> = emptyList(), on: LocalDate = today) = CarView(data(extra), on)
+}

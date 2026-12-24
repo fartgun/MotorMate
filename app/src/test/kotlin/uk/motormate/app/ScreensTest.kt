@@ -1,0 +1,171 @@
+package uk.motormate.app
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uk.motormate.app.backup.Backup
+import uk.motormate.app.data.Garage
+import uk.motormate.app.data.MotorDatabase
+import uk.motormate.app.data.Photos
+import uk.motormate.app.data.SettingsStore
+import uk.motormate.app.data.ThemeChoice
+import uk.motormate.app.ui.AppRoot
+import uk.motormate.app.ui.AppViewModel
+import uk.motormate.app.ui.MotorTheme
+import uk.motormate.core.FaultAction
+import java.io.File
+
+/**
+ * Walks through the real screens on a phone-sized display with a real (in-memory) database.
+ * Pictures land in app/build/screens for a person to look at.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, qualifiers = "w412dp-h915dp-xhdpi")
+class ScreensTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val db = Room.inMemoryDatabaseBuilder(context, MotorDatabase::class.java).allowMainThreadQueries().build()
+    private val photos = Photos(context)
+    private val settings = SettingsStore(context)
+    private val garage = Garage(db, settings, photos)
+    private val backup = Backup(context, db, photos, settings)
+    private val model by lazy { AppViewModel(context, garage, photos, settings, backup) }
+
+    private fun start(theme: ThemeChoice = ThemeChoice.DARK) {
+        ui.setContent {
+            val state by model.state.collectAsStateWithLifecycle()
+            MotorTheme(theme) { AppRoot(model, state, null) {} }
+        }
+        waitFor("MotorMate", "Example hatchback", "Yaris")
+    }
+
+    private fun waitFor(vararg any: String) = ui.waitUntil(10_000) {
+        any.any { ui.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+    private fun shot(name: String) {
+        ui.waitForIdle()
+        ui.onRoot().captureRoboImage(File("build/screens/$name.png"))
+    }
+    private fun example() = runBlocking {
+        garage.save(Example.car); garage.save(Example.job); garage.save(Example.pads)
+        // Dates move with the clock so the pictures and the "days left" wording stay sensible.
+        val shift = java.time.temporal.ChronoUnit.DAYS.between(Example.today, java.time.LocalDate.now())
+        Example.entries.forEach { e ->
+            garage.save(e.copy(entry = e.entry.copy(date = e.entry.date.plusDays(shift)), renewal = e.renewal?.copy(expiresOn = e.renewal.expiresOn!!.plusDays(shift))))
+        }
+    }
+
+    @Test fun `log a returning code in a few taps and see what it joins up with`() {
+        example()
+        start()
+        shot("garage")
+        ui.onNodeWithText("Code").performClick()
+        waitFor("Fault code")
+        ui.onNodeWithText("P0016").performClick()
+        ui.onNodeWithText("Cleared").performClick()
+        shot("fault-cleared")
+        ui.onNodeWithText("Save").performClick()
+        waitFor("Joined to")
+        shot("fault-saved")
+        val saved = runBlocking { db.dao().allFaults() }
+        assertEquals(2, saved.count { it.action == FaultAction.CLEARED })
+        ui.onNodeWithText("Seen about", substring = true).assertExists()
+    }
+
+    @Test fun `an odometer slip is questioned before it is saved`() {
+        example()
+        start()
+        ui.onNodeWithText("Odometer").performClick()
+        waitFor("Should be about")
+        ui.onNode(hasSetTextAction() and hasText("Odometer")).performTextInput("6490")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save it anyway").performScrollTo()
+        shot("odometer-question")
+        assertTrue(runBlocking { db.dao().allEntries() }.none { it.odometer == 6490 })
+        ui.onNodeWithText("Save it anyway").performClick()
+        waitFor("What's next")
+        assertTrue(runBlocking { db.dao().allEntries() }.single { it.odometer == 6490 }.odometerSuspect)
+    }
+
+    @Test fun `every main screen draws`() {
+        example()
+        start()
+        ui.onNodeWithText("Timeline").performClick()
+        waitFor("Everything")
+        shot("timeline")
+        ui.onNodeWithText("Workshop").performClick()
+        waitFor("Add a job")
+        shot("jobs")
+        ui.onNodeWithText("Oil and filter change").performClick()
+        waitFor("I've done this")
+        shot("job")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Parts").performClick()
+        ui.onNodeWithText("Front brake pads").performClick()
+        waitFor("Take it off")
+        shot("part")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("More").performClick()
+        waitFor("Backup")
+        shot("more")
+    }
+
+    @Test fun `the dipstick draws and a code entry form opens in the light theme`() {
+        example()
+        start(ThemeChoice.LIGHT)
+        shot("garage-light")
+        ui.onAllNodesWithText("Oil").let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
+        waitFor("Drag to where")
+        shot("oil-light")
+    }
+
+    @Test fun `welcome screen, then a car typed in by hand`() {
+        start()
+        shot("welcome")
+        ui.onNodeWithText("Add a car").performClick()
+        ui.onNode(hasSetTextAction() and hasText("Name")).performTextInput("My car")
+        ui.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("Log the mileage")
+        shot("empty-garage")
+        assertEquals("My car", runBlocking { db.dao().allVehicles() }.single().name)
+    }
+
+    /** Runs only where a real seed file exists, which is never on GitHub. */
+    @Test fun `the owner's seed file loads and draws`() {
+        val file = File("../seed").listFiles()?.firstOrNull { it.name.endsWith(".json") && it.name != "seed.example.json" }
+        org.junit.Assume.assumeTrue(file != null)
+        runBlocking { backup.apply(backup.load(file!!.inputStream()), replace = true) }
+        start()
+        shot("seed-garage")
+        ui.onNodeWithText("Timeline").performClick()
+        waitFor("Everything")
+        shot("seed-timeline")
+    }
+}
