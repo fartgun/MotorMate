@@ -1,7 +1,9 @@
 package uk.motormate.app.ui
 
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
+import androidx.core.content.FileProvider
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +23,8 @@ import uk.motormate.app.backup.Backup
 import uk.motormate.app.backup.BadBackup
 import uk.motormate.app.backup.Loaded
 import uk.motormate.app.data.Attachment
+import uk.motormate.app.domain.Doc
+import uk.motormate.app.pdf.PdfPrinter
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Garage
 import uk.motormate.app.data.Photos
@@ -138,5 +142,19 @@ class AppViewModel @Inject constructor(
         say("Shifts: " + bits.joinToString(", ") + ".")
     }
 
-    fun newCameraFile(): File = photos.cameraFile()
+    fun addClip(entryId: String, file: File, mimeType: String, added: (Attachment) -> Unit) = act { added(photos.addClip(entryId, file, mimeType)) }
+
+    fun newCapture(extension: String): File = photos.newCapture(extension)
+
+    /** Makes a PDF and hands it to whichever app the owner picks: print, email, WhatsApp or save to Drive. */
+    fun sharePdf(name: String, doc: Doc, onePage: Boolean = false) = act {
+        val file = withContext(Dispatchers.IO) {
+            photos.sharedFile("$name.pdf").also { f -> f.outputStream().use { PdfPrinter(context, photos::file).print(doc, it, onePage) } }
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(name, uri)
+        context.startActivity(Intent.createChooser(send, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }

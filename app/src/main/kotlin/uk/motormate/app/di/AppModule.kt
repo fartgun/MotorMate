@@ -17,7 +17,5 @@ object AppModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): MotorDatabase =
-        Room.databaseBuilder(context, MotorDatabase::class.java, MotorDatabase.NAME)
-            .addMigrations(*MotorDatabase.MIGRATIONS)
-            .build()
+        Room.databaseBuilder(context, MotorDatabase::class.java, MotorDatabase.NAME).build()
 }

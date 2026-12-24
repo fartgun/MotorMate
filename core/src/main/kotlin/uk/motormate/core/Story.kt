@@ -24,10 +24,15 @@ data class Moment(
     val partId: String? = null,
     val danger: DangerSign? = null,
     val resolved: Boolean = false,
+    /** Ties together entries about the same noise or symptom. */
+    val seriesId: String? = null,
     val dateApprox: Boolean = false,
 )
 
 val STORY_ORDER: Comparator<Moment> = compareBy({ it.date }, { it.order }, { it.id })
+
+val Moment.changesTheCar
+    get() = type in setOf(EntryType.SERVICE, EntryType.PART_FITTED, EntryType.PART_REMOVED, EntryType.MOD)
 
 data class Connection(val otherId: String, val text: String)
 
@@ -78,6 +83,10 @@ object Story {
             EntryType.PART_REMOVED ->
                 add(before.firstOrNull { it.type == EntryType.PART_FITTED && it.partId == entry.partId }) { "Fitted ${gap(it, entry)} earlier" }
             EntryType.SYMPTOM -> {
+                if (entry.seriesId != null) {
+                    add(before.firstOrNull { it.seriesId == entry.seriesId }) { "Noticed before, ${gap(it, entry)} earlier" }
+                    add(after.firstOrNull { it.seriesId == entry.seriesId }) { "Noticed again ${gap(entry, it)} later" }
+                }
                 add(before.firstOrNull { it.changesTheCar }) { "Last work on the car, ${gap(it, entry)} before" }
                 add(before.firstOrNull { it.type == EntryType.FAULT }) { "${it.code} ${it.faultAction?.label?.lowercase()} ${gap(it, entry)} before" }
             }
@@ -88,9 +97,6 @@ object Story {
         }
         return out
     }
-
-    private val Moment.changesTheCar
-        get() = type in setOf(EntryType.SERVICE, EntryType.PART_FITTED, EntryType.PART_REMOVED, EntryType.MOD)
 
     /** "89 miles", or "about 90 miles" when either end is an estimate, or days when there's no mileage. */
     fun gap(from: Moment, to: Moment): String {
@@ -106,6 +112,10 @@ object Story {
             else -> daysText(days)
         }
     }
+
+    /** Symptoms nobody has marked as sorted. The same one logged several times counts once, by its latest entry. */
+    fun openSymptoms(all: List<Moment>): List<Moment> = all.filter { it.type == EntryType.SYMPTOM }
+        .sortedWith(STORY_ORDER).groupBy { it.seriesId ?: it.id }.values.map { it.last() }.filter { !it.resolved }
 
     /** Codes whose latest entry is "seen", so nobody has cleared them since. */
     fun openCodes(all: List<Moment>): List<Moment> = all.filter { it.type == EntryType.FAULT && it.code != null }

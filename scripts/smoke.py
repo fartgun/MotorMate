@@ -48,12 +48,24 @@ def nodes():
         return []
 
 
-def find(text, seconds=30, last=False):
-    end = time.time() + seconds
+def swipe_up():
+    w, h = [int(n) for n in re.findall(r"\d+", adb("shell", "wm", "size"))][:2]
+    adb("shell", "input", "swipe", str(w // 2), str(h * 13 // 20), str(w // 2), str(h * 8 // 20), "400")
+
+
+def scroll_to(text):
+    find(text, scroll=True)
+    time.sleep(1)
+
+
+def find(text, seconds=30, last=False, part=False, scroll=False):
+    end = time.time() + seconds * (2 if scroll else 1)
     while time.time() < end:
-        hits = [n for n in nodes() if n.get("text") == text or n.get("content-desc") == text]
+        hits = [n for n in nodes() if any((text in v) if part else (text == v) for v in (n.get("text"), n.get("content-desc")) if v)]
         if hits:
             return hits[-1 if last else 0]
+        if scroll:
+            swipe_up()
         time.sleep(1)
     shot("failed")
     print(focus())
@@ -124,6 +136,36 @@ hide_keyboard()
 adb("shell", "input", "keyevent", "BACK")
 find("Look into P0016")
 shot("5-garage")
+
+print("Case file, and a PDF handed to another app")
+tap("Look into P0016")
+find("How far it gets before coming back")
+shot("6-case")
+scroll_to("Summary for a garage (PDF)")
+tap("Summary for a garage (PDF)")
+find("P0016 summary, Testcar", part=True)
+shot("7-share")
+adb("shell", "input", "keyevent", "BACK")
+time.sleep(1)
+adb("shell", "input", "keyevent", "BACK")
+
+print("Record a noise and play it back")
+adb("shell", "pm", "grant", APP, "android.permission.RECORD_AUDIO")
+start()
+tap("Other")
+scroll_to("Symptom")
+tap("Symptom")
+tap("What did you notice?")
+type_text("Rattle")
+hide_keyboard()
+tap("Record sound")
+time.sleep(3)
+tap("Stop recording", part=True)
+tap("Play sound")
+shot("8-symptom")
+tap("Save")
+find("I noticed it again", scroll=True)
+adb("shell", "input", "keyevent", "BACK")
 
 print("Restart and update over the top")
 adb("shell", "am", "force-stop", APP)

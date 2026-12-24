@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.serialization.json.Json
 import uk.motormate.app.R
+import uk.motormate.app.data.isPicture
 import uk.motormate.app.data.CodeNote
 import uk.motormate.app.domain.CarView
 import uk.motormate.app.domain.EntryForm
@@ -56,6 +57,7 @@ import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
 import uk.motormate.core.FaultCodes
 import uk.motormate.core.OilAction
+import uk.motormate.core.SymptomWhen
 import uk.motormate.core.grouped
 import uk.motormate.core.parseUkDate
 import uk.motormate.core.uk
@@ -68,13 +70,13 @@ private val FormSaver = Saver<EntryForm, String>({ Json.encodeToString(EntryForm
 
 @Composable
 fun EditEntryScreen(
-    model: AppViewModel, car: CarView, entryId: String?, type: EntryType?, job: String?, part: String?,
+    model: AppViewModel, car: CarView, entryId: String?, type: EntryType?, job: String?, part: String?, code: String?, again: String?,
     go: (String) -> Unit, back: () -> Unit,
 ) {
     val existing = entryId?.let(car::entry)
     if (entryId != null && existing == null) return
     var form by rememberSaveable(stateSaver = FormSaver) {
-        mutableStateOf(existing?.let { EntryForm.from(it, car) } ?: EntryForm.new(type!!, car, job, part))
+        mutableStateOf(existing?.let { EntryForm.from(it, car) } ?: EntryForm.new(type!!, car, job, part, code, again))
     }
     var problems by remember { mutableStateOf<EntryForm.Result.Problems?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -89,8 +91,8 @@ fun EditEntryScreen(
             is EntryForm.Result.Problems -> problems = r
             is EntryForm.Result.Ready -> {
                 saving = true
-                val code = r.entry.fault?.code
-                if (code != null && codeMeaning.isNotBlank()) model.act { model.garage.save(CodeNote(code, codeMeaning.trim(), codeSource.trim().ifBlank { "Your own note" })) }
+                val saved = r.entry.fault?.code
+                if (saved != null && codeMeaning.isNotBlank()) model.act { model.garage.save(CodeNote(saved, codeMeaning.trim(), codeSource.trim().ifBlank { "Your own note" })) }
                 model.saveEntry(r.entry, r.part, f.removedPhotos) {
                     // A code or oil entry is worth more once you see what it joins up with.
                     if (f.isNew && f.type in setOf(EntryType.FAULT, EntryType.SYMPTOM)) go(Routes.entry(f.id)) else back()
@@ -152,6 +154,9 @@ fun EditEntryScreen(
             }
             EntryType.SYMPTOM -> {
                 Input("What did you notice?", form.title, { set(form.copy(title = it)) }, error = wrong(Field.TITLE), hint = "Such as a grind on startup.")
+                ClipsInput(model, form) { set(it(form)) }
+                Text("When does it happen?", style = MaterialTheme.typography.titleMedium)
+                Choice(SymptomWhen.entries, form.happensWhen, { it.label }) { set(form.copy(happensWhen = if (form.happensWhen == it) null else it)) }
                 SystemInput(form.system) { set(form.copy(system = it)) }
                 Text("Was it any of these?", style = MaterialTheme.typography.titleMedium)
                 Choice(listOf(null) + DangerSign.entries, form.danger, { it?.label ?: "None of these" }) { d ->
@@ -325,9 +330,10 @@ private fun PhotosInput(model: AppViewModel, form: EntryForm, change: ((EntryFor
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         cameraPath?.let { if (taken) add(Uri.fromFile(File(it))) }
     }
-    if (form.photos.isNotEmpty()) {
+    val pictures = form.photos.filter { it.isPicture }
+    if (pictures.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            form.photos.forEach { a ->
+            pictures.forEach { a ->
                 Row {
                     Photo(model.photos.file(a.fileName), "Attached photo", Modifier.size(96.dp).clip(MaterialTheme.shapes.small))
                     IconButton({ change { it.copy(photos = it.photos - a, removedPhotos = it.removedPhotos + a) } }) {
@@ -339,7 +345,7 @@ private fun PhotosInput(model: AppViewModel, form: EntryForm, change: ((EntryFor
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuietButton("Take photo") {
-            val file = model.newCameraFile()
+            val file = model.newCapture("jpg")
             cameraPath = file.path
             try {
                 camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))

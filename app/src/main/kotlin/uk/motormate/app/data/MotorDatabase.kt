@@ -1,5 +1,6 @@
 package uk.motormate.app.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Query
@@ -7,21 +8,21 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverters
 import androidx.room.Upsert
-import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Changing any table means: raise the version, add a Migration to [MIGRATIONS], and extend
- * MigrationTest. There is deliberately no destructive fallback: a missing migration crashes
- * rather than wiping anyone's history.
+ * Changing any table means: raise the version, add an AutoMigration (Room writes the SQL by comparing
+ * the saved schemas), and extend MigrationTest. There is deliberately no destructive fallback: a
+ * missing migration crashes rather than wiping anyone's history.
  */
 @Database(
     entities = [
         Vehicle::class, Entry::class, FaultDetail::class, OilDetail::class, FuelDetail::class, ServiceDetail::class,
         SymptomDetail::class, RenewalDetail::class, ShiftDetail::class, Part::class, PartEvent::class, Job::class,
-        Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class,
+        Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class, Cause::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(1, 2)],
 )
 @TypeConverters(Converters::class)
 abstract class MotorDatabase : RoomDatabase() {
@@ -29,7 +30,6 @@ abstract class MotorDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "motormate.db"
-        val MIGRATIONS: Array<Migration> = arrayOf()
     }
 }
 
@@ -47,6 +47,7 @@ interface MotorDao {
     @Query("SELECT link.* FROM link JOIN entry ON entry.id = link.fromId WHERE entry.vehicleId = :vehicleId")
     fun links(vehicleId: String): Flow<List<Link>>
     @Query("SELECT * FROM code_meaning") fun codeNotes(): Flow<List<CodeNote>>
+    @Query("SELECT * FROM cause WHERE vehicleId = :vehicleId ORDER BY createdAt") fun causes(vehicleId: String): Flow<List<Cause>>
     @Query("SELECT * FROM shift WHERE externalId = :externalId") suspend fun shiftByExternalId(externalId: String): ShiftDetail?
     @Query("SELECT COUNT(*) FROM service WHERE jobId = :jobId") suspend fun timesDone(jobId: String): Int
     @Query("SELECT * FROM entry WHERE id = :id") suspend fun entry(id: String): Entry?
@@ -68,6 +69,7 @@ interface MotorDao {
     @Upsert suspend fun save(vararg attachment: Attachment)
     @Upsert suspend fun save(vararg note: CodeNote)
     @Upsert suspend fun save(vararg reminder: SentReminder)
+    @Upsert suspend fun save(vararg cause: Cause)
 
     @Query("DELETE FROM vehicle WHERE id = :id") suspend fun deleteVehicle(id: String)
     @Query("DELETE FROM entry WHERE id = :id") suspend fun deleteEntry(id: String)
@@ -76,6 +78,7 @@ interface MotorDao {
     @Query("DELETE FROM spec WHERE id = :id") suspend fun deleteSpec(id: String)
     @Query("DELETE FROM link WHERE id = :id") suspend fun deleteLink(id: String)
     @Query("DELETE FROM attachment WHERE id = :id") suspend fun deleteAttachment(id: String)
+    @Query("DELETE FROM cause WHERE id = :id") suspend fun deleteCause(id: String)
     @Query("DELETE FROM code_meaning") suspend fun deleteCodeNotes()
     @Query("DELETE FROM vehicle") suspend fun deleteAllVehicles()
 
@@ -99,4 +102,5 @@ interface MotorDao {
     @Query("SELECT * FROM link") suspend fun allLinks(): List<Link>
     @Query("SELECT * FROM attachment") suspend fun allAttachments(): List<Attachment>
     @Query("SELECT * FROM code_meaning") suspend fun allCodeNotes(): List<CodeNote>
+    @Query("SELECT * FROM cause") suspend fun allCauses(): List<Cause>
 }

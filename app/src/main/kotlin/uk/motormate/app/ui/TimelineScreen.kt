@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import uk.motormate.app.R
+import uk.motormate.app.data.isPicture
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Link
 import uk.motormate.app.data.SymptomDetail
@@ -143,6 +144,7 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
                 (checked?.source ?: note?.source)?.takeIf { it.isNotBlank() }?.let { Faded("Source: $it", style = MaterialTheme.typography.bodySmall) }
             }
             if (f.readings.isNotBlank()) Fact("Readings", f.readings)
+            BigButton("Open the ${f.code} case file") { go(Routes.case(f.code)) }
             if (f.action == FaultAction.SEEN) Faded("If the engine light starts flashing, stop driving as soon as it's safe.")
         }
 
@@ -153,7 +155,7 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
             e.oil?.grade?.ifBlank { null }?.let { Fact("Grade", it) }
             e.fuel?.let { Fact("Fuel", litres(it.ml) + if (it.fullTank) ", full tank" else ", part fill") }
             e.service?.let { Fact("System", it.system.label) }
-            e.symptom?.let { Fact("System", it.system.label); it.resolvedOn?.let { d -> Fact("Sorted", d.uk()) } }
+            e.symptom?.let { Fact("System", it.system.label); it.happensWhen?.let { w -> Fact("When", w.label) }; it.resolvedOn?.let { d -> Fact("Sorted", d.uk()) } }
             e.renewal?.expiresOn?.let { Fact("Runs out", it.uk()) }
             e.shift?.let { s ->
                 Fact("Driven", "${tenths(s.milesTenths)} miles")
@@ -163,9 +165,11 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
             car.part(e.partEvent?.partId)?.let { part -> LineItem(part.name, "See this part's life", { go(Routes.part(part.id)) }) }
         }
         if (e.entry.notes.isNotBlank()) Text(e.entry.notes)
-        if (e.attachments.isNotEmpty()) {
+        e.attachments.filter { !it.isPicture }.forEach { ClipRow(model, it) }
+        val pictures = e.attachments.filter { it.isPicture }
+        if (pictures.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(e.attachments, key = { it.id }) { a ->
+                items(pictures, key = { it.id }) { a ->
                     Photo(model.photos.file(a.fileName), "Photo, open full size", Modifier.size(130.dp).clip(MaterialTheme.shapes.small).clickable { bigPhoto = a.fileName })
                 }
             }
@@ -184,6 +188,11 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
         QuietButton("Link to another entry") { linking = true }
 
         val s = e.symptom
+        if (s != null) {
+            val series = car.seriesOf(e)
+            if (series.size > 1) BigButton("Compare all ${series.size} times") { go(Routes.symptom(series.first().entry.id)) }
+            QuietButton("I noticed it again") { go(Routes.add(EntryType.SYMPTOM, again = id)) }
+        }
         if (s != null && s.resolvedOn == null) BigButton("This is sorted now") { model.saveEntry(e.copy(symptom = resolved(s, car)), null, emptyList()) {} }
         QuietButton("Delete", danger = true) { deleting = true }
     }
@@ -197,7 +206,7 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
     }
     if (linking) {
         val linked = car.data.links.filter { it.fromId == id || it.toId == id }
-        PickEntry(car, exclude = id, linked = linked, onClose = { linking = false }, onUnlink = { l -> model.act { model.garage.deleteLink(l.id) } }) { other ->
+        PickEntry(car, "Link to which entry?", exclude = id, linked = linked, onClose = { linking = false }, onUnlink = { l -> model.act { model.garage.deleteLink(l.id) } }) { other ->
             linking = false
             model.act("Linked") { model.garage.save(Link(newId(), id, other)) }
         }
@@ -213,22 +222,25 @@ private fun resolved(s: SymptomDetail, car: CarView) = s.copy(resolvedOn = car.t
 
 @Composable
 fun Fact(label: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-    Faded(label, Modifier.width(120.dp))
+    Faded(label, Modifier.width(120.dp).padding(end = 10.dp))
     Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
-private fun PickEntry(car: CarView, exclude: String, linked: List<Link>, onClose: () -> Unit, onUnlink: (Link) -> Unit, onPick: (String) -> Unit) {
+fun PickEntry(
+    car: CarView, title: String, exclude: String? = null, linked: List<Link> = emptyList(), onClose: () -> Unit,
+    onUnlink: (Link) -> Unit = {}, onPick: (String) -> Unit,
+) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.material3.Surface(Modifier.fillMaxWidth().fillMaxHeight(.85f).padding(12.dp), shape = MaterialTheme.shapes.large, color = LocalPalette.current.panel) {
             Column(Modifier.padding(16.dp)) {
-                Text("Link to which entry?", style = MaterialTheme.typography.headlineSmall)
+                Text(title, style = MaterialTheme.typography.headlineSmall)
                 LazyColumn(Modifier.weight(1f)) {
                     items(linked, key = { "link" + it.id }) { l ->
                         val other = car.entry(if (l.fromId == exclude) l.toId else l.fromId)
                         if (other != null) LineItem(car.titleOf(other), "Linked by you. Tap to unlink.", { onUnlink(l) })
                     }
-                    val taken = linked.flatMap { listOf(it.fromId, it.toId) }.toSet() + exclude
+                    val taken = linked.flatMap { listOf(it.fromId, it.toId) }.toSet() + setOfNotNull(exclude)
                     items(car.entries.filter { it.entry.id !in taken }, key = { it.entry.id }) { e -> LineItem(car.titleOf(e), e.dateText(), { onPick(e.entry.id) }) }
                 }
                 QuietButton("Close", onClick = onClose)

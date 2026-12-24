@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import uk.motormate.app.data.Attachment
+import uk.motormate.app.data.Cause
 import uk.motormate.app.data.CodeNote
 import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FaultDetail
@@ -63,10 +64,12 @@ data class Snapshot(
     val links: List<Link> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
     val codeNotes: List<CodeNote> = emptyList(),
+    val causes: List<Cause> = emptyList(),
 ) {
     companion object {
         const val APP = "MotorMate"
-        const val VERSION = 1
+        /** Raised with every new table, so that an older app refuses the file instead of quietly dropping things. */
+        const val VERSION = 2
     }
 }
 
@@ -182,6 +185,7 @@ class Backup @Inject constructor(
                     dao.save(*s.links.filter { it.fromId !in clash && it.toId !in clash }.toTypedArray())
                     dao.save(*s.attachments.filter { it.entryId !in clash }.toTypedArray())
                     dao.save(*s.codeNotes.toTypedArray())
+                    dao.save(*s.causes.map { if (it.evidenceEntryId in clash) it.copy(evidenceEntryId = null) else it }.toTypedArray())
                 }
             } catch (_: android.database.sqlite.SQLiteException) {
                 throw BadBackup("The file doesn't fit together properly, so nothing was changed.")
@@ -250,7 +254,7 @@ class Backup @Inject constructor(
         Snapshot(
             Snapshot.APP, Snapshot.VERSION, Instant.now().toString(),
             d.allVehicles(), d.allJobs(), d.allParts(), d.allEntries(), d.allFaults(), d.allOil(), d.allFuel(), d.allServices(),
-            d.allSymptoms(), d.allRenewals(), d.allShifts(), d.allPartEvents(), d.allSpecs(), d.allLinks(), d.allAttachments(), d.allCodeNotes(),
+            d.allSymptoms(), d.allRenewals(), d.allShifts(), d.allPartEvents(), d.allSpecs(), d.allLinks(), d.allAttachments(), d.allCodeNotes(), d.allCauses(),
         )
     }
 

@@ -37,7 +37,12 @@ object Routes {
     const val CARS = "cars"
     fun entry(id: String) = "entry/$id"
     fun edit(id: String) = "editEntry/$id"
-    fun add(type: EntryType, job: String? = null, part: String? = null) = "addEntry/${type.name}?job=${job.orEmpty()}&part=${part.orEmpty()}"
+    fun add(type: EntryType, job: String? = null, part: String? = null, code: String? = null, again: String? = null) =
+        "addEntry/${type.name}?job=${job.orEmpty()}&part=${part.orEmpty()}&code=${code.orEmpty()}&again=${again.orEmpty()}"
+    fun case(code: String) = "case/$code"
+    fun cause(code: String, id: String? = null) = "cause/$code?id=${id.orEmpty()}"
+    fun symptom(seriesId: String) = "symptom/$seriesId"
+    const val OIL = "oil"
     fun job(id: String? = null) = "job?id=${id.orEmpty()}"
     fun part(id: String) = "part/$id"
     fun spec(id: String? = null) = "spec?id=${id.orEmpty()}"
@@ -86,12 +91,16 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
         composable(Routes.MORE) { MoreScreen(model, car, state.settings, go) { TabBar(nav) } }
         composable(Routes.CARS) { CarsScreen(model, state.vehicles, car.vehicle, go, back) }
         withArgs("entry/{id}") { EntryScreen(model, car, it("id")!!, go, back) }
-        withArgs("editEntry/{id}") { EditEntryScreen(model, car, it("id"), null, null, null, go, back) }
-        withArgs("addEntry/{type}?job={job}&part={part}") {
-            EditEntryScreen(model, car, null, EntryType.valueOf(it("type")!!), it("job"), it("part"), go = { r ->
+        withArgs("editEntry/{id}") { EditEntryScreen(model, car, it("id"), null, null, null, null, null, go, back) }
+        withArgs("addEntry/{type}?job={job}&part={part}&code={code}&again={again}") {
+            EditEntryScreen(model, car, null, EntryType.valueOf(it("type")!!), it("job"), it("part"), it("code"), it("again"), go = { r ->
                 nav.navigate(r) { popUpTo(nav.currentDestination!!.id) { inclusive = true } }
             }, back = back)
         }
+        withArgs("case/{code}") { CaseScreen(model, car, it("code")!!, go, back) }
+        withArgs("cause/{code}?id={id}") { CauseScreen(model, car, it("code")!!, it("id"), back) }
+        withArgs("symptom/{id}") { SymptomScreen(model, car, it("id")!!, go, back) }
+        composable(Routes.OIL) { OilScreen(model, car, go, back) }
         withArgs("job?id={id}") { JobScreen(model, car, it("id"), go, back) }
         withArgs("part/{id}") { PartScreen(model, car, it("id")!!, go, back) }
         withArgs("spec?id={id}") { SpecScreen(model, car, it("id"), back) }

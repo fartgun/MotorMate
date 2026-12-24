@@ -22,7 +22,7 @@ import uk.motormate.core.parseUkDate
 import uk.motormate.core.pounds
 import uk.motormate.core.uk
 
-private enum class Shelf(val label: String) { JOBS("Jobs"), PARTS("Parts"), SPECS("Specs") }
+private enum class Shelf(val label: String) { JOBS("Jobs"), FAULTS("Faults"), OIL("Oil"), PARTS("Parts"), SPECS("Specs") }
 
 @Composable
 fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> Unit) {
@@ -44,6 +44,11 @@ fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> U
                     Heading("Finished")
                     Column { done.forEach { j -> LineItem(j.name, car.lastDone(j)?.dateText(), { go(Routes.job(j.id)) }) } }
                 }
+            }
+            Shelf.FAULTS -> FaultShelf(car, go)
+            Shelf.OIL -> {
+                OilFigures(car)
+                BigButton("Open the oil tracker") { go(Routes.OIL) }
             }
             Shelf.PARTS -> {
                 val (off, on) = car.data.parts.map(car::lifeOf).partition { it.removed != null }

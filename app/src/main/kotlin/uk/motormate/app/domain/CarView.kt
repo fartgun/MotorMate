@@ -1,6 +1,8 @@
 package uk.motormate.app.domain
 
+import uk.motormate.app.data.Cause
 import uk.motormate.app.data.CodeNote
+import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.Link
@@ -8,6 +10,8 @@ import uk.motormate.app.data.Part
 import uk.motormate.app.data.Spec
 import uk.motormate.app.data.Vehicle
 import uk.motormate.core.CarSystem
+import uk.motormate.core.CaseFile
+import uk.motormate.core.CaseFiles
 import uk.motormate.core.Connection
 import uk.motormate.core.CostItem
 import uk.motormate.core.CostSummary
@@ -20,9 +24,13 @@ import uk.motormate.core.Health
 import uk.motormate.core.IntervalRule
 import uk.motormate.core.Intervals
 import uk.motormate.core.JobDue
+import uk.motormate.core.KnownCauses
 import uk.motormate.core.LastDone
 import uk.motormate.core.Moment
 import uk.motormate.core.OilAction
+import uk.motormate.core.OilPoint
+import uk.motormate.core.OilSummary
+import uk.motormate.core.OilUse
 import uk.motormate.core.Odometer
 import uk.motormate.core.Reading
 import uk.motormate.core.Status
@@ -30,11 +38,13 @@ import uk.motormate.core.STORY_ORDER
 import uk.motormate.core.Story
 import uk.motormate.core.SystemHealth
 import uk.motormate.core.Usage
+import uk.motormate.core.changesTheCar
 import uk.motormate.core.daysText
 import uk.motormate.core.milesText
 import uk.motormate.core.uk
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 /** Everything stored about one car, exactly as saved. */
 data class CarData(
@@ -45,6 +55,7 @@ data class CarData(
     val specs: List<Spec> = emptyList(),
     val links: List<Link> = emptyList(),
     val codeNotes: List<CodeNote> = emptyList(),
+    val causes: List<Cause> = emptyList(),
 )
 
 /** A mileage to show: typed, or an estimate that must be displayed as one. */
@@ -61,6 +72,7 @@ data class NextUp(val title: String, val reason: String, val urgency: Double, va
     sealed interface Target {
         data class OpenJob(val id: String) : Target
         data class OpenEntry(val id: String) : Target
+        data class OpenCase(val code: String) : Target
         data object LogOil : Target
     }
 }
@@ -102,7 +114,16 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
     val jobs: List<JobDue> = data.jobs.filter { !it.finished }.map { JobDue(it.id, it.name, it.system, dueFor(it)) }
         .sortedByDescending { it.due.urgency }
 
-    val health: List<SystemHealth> = Health.of(today, moments, jobs, oilCheckEveryDays)
+    val oilPoints: List<OilPoint> = entries.reversed().filter { it.oil != null || it.service?.oilChange == true }.map { e ->
+        OilPoint(e.entry.date, milesFor(e)?.takeIf { it.usable }?.miles, e.oil?.levelPercent, e.oil?.addedMl, e.service?.oilChange == true, e.entry.id)
+    }
+    val oilUse: OilSummary =
+        OilUse.summary(oilPoints, today, now?.takeIf { it.usable }?.miles, Odometer.milesPerDay(readings), vehicle.oilRangeMl)
+
+    private val nowMoment = CaseFiles.today(today, now?.takeIf { it.usable }?.miles, now?.estimated == true)
+    val cases: List<CaseFile> = CaseFiles.all(moments, nowMoment)
+
+    val health: List<SystemHealth> = Health.of(today, moments, jobs, oilCheckEveryDays, oilUse)
 
     val renewals: List<Renewal> = listOf(EntryType.MOT, EntryType.TAX, EntryType.INSURANCE).mapNotNull { type ->
         entries.firstOrNull { it.entry.type == type && it.renewal?.expiresOn != null }?.let {
@@ -137,6 +158,29 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
         val automatic = momentById[entryId]?.let { Story.connections(it, moments) }.orEmpty()
         return manual + automatic.filter { a -> manual.none { it.otherId == a.otherId } }
     }
+
+    /** Saved causes, plus the published ones for this code that haven't been looked at yet. Cheapest check first. */
+    fun causesOf(code: String): List<Cause> {
+        val saved = data.causes.filter { it.code == code }
+        val rest = KnownCauses.of(code).map { c ->
+            // The same id every time, so ticking it on two phones doesn't make two of it.
+            val id = UUID.nameUUIDFromBytes("${vehicle.id}/$code/${c.name}".toByteArray()).toString()
+            Cause(id, vehicle.id, code, c.name, c.test, c.effort, c.source)
+        }.filter { c -> saved.none { it.id == c.id } }
+        return (saved + rest).sortedWith(compareBy<Cause> { it.effort.ordinal }.thenBy { it.createdAt == 0L }.thenBy { it.name })
+    }
+
+    /** Each symptom with every time it was logged, oldest first. The ones still open come first. */
+    val symptoms: List<List<FullEntry>> = entries.filter { it.symptom != null }.groupBy { it.symptom!!.seriesId ?: it.entry.id }.values
+        .map { it.reversed() }.sortedWith(compareBy<List<FullEntry>> { it.last().symptom!!.resolvedOn != null }.thenByDescending { it.last().entry.date })
+
+    fun workBetween(from: Entry, to: Entry): List<Moment> =
+        moments.filter { it.changesTheCar && it.date >= from.date && it.date <= to.date && it.id != from.id && it.id != to.id }.sortedWith(STORY_ORDER)
+
+    fun seriesOf(e: FullEntry): List<FullEntry> = symptoms.firstOrNull { s -> s.any { it.entry.id == e.entry.id } }.orEmpty()
+
+    fun meaningOf(code: String): Pair<String, String>? =
+        FaultCodes.checkedMeaning(code)?.let { it.meaning to it.source } ?: data.codeNotes.firstOrNull { it.code == code }?.let { it.meaning to it.source }
 
     fun titleOf(e: FullEntry): String {
         val typed = e.entry.title
@@ -207,22 +251,23 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
             code = e.fault?.code, faultAction = e.fault?.action,
             oilAction = e.oil?.action, oilPercent = e.oil?.levelPercent, isOilChange = e.service?.oilChange == true,
             jobId = e.service?.jobId, partId = e.partEvent?.partId,
-            danger = e.symptom?.danger, resolved = e.symptom?.resolvedOn != null, dateApprox = e.entry.dateApprox,
+            danger = e.symptom?.danger, resolved = e.symptom?.resolvedOn != null,
+            seriesId = e.symptom?.let { it.seriesId ?: e.entry.id }, dateApprox = e.entry.dateApprox,
         )
     }
 
     private fun buildNextUp(): List<NextUp> {
         val out = mutableListOf<NextUp>()
-        moments.filter { it.type == EntryType.SYMPTOM && it.danger != null && !it.resolved }.forEach {
+        Story.openSymptoms(moments).filter { it.danger != null }.forEach {
             out += NextUp(it.danger!!.label, it.danger!!.advice, 100.0, NextUp.Target.OpenEntry(it.id))
         }
         val oil = health.first { it.system == CarSystem.OIL }
         if (oil.status == Status.STOP) out += NextUp("Top up the oil", oil.reasons.first(), 50.0, NextUp.Target.LogOil)
-        else oil.reasons.firstOrNull { it.startsWith("Oil not checked") || it.startsWith("No oil check") }
+        else oil.reasons.firstOrNull { it.startsWith("Oil not checked") || it.startsWith("No oil check") || it.startsWith("Oil is probably") }
             ?.let { out += NextUp("Check the oil", it, 1.5, NextUp.Target.LogOil) }
         Story.openCodes(moments).forEach { m ->
             val why = Story.connections(m, moments).firstOrNull { c -> momentById[c.otherId]?.code == m.code }?.text
-            out += NextUp("Look into ${m.code}", why ?: "Seen ${m.date.uk()}", 1.4, NextUp.Target.OpenEntry(m.id))
+            out += NextUp("Look into ${m.code}", why ?: "Seen ${m.date.uk()}", 1.4, NextUp.Target.OpenCase(m.code!!))
         }
         renewals.filter { it.daysLeft <= 60 }.forEach {
             val reason = if (it.daysLeft < 0) "Ran out ${it.expires.uk()}" else "Runs out in ${daysText(it.daysLeft)}, on ${it.expires.uk()}"
@@ -284,7 +329,10 @@ object Reminders {
         val lastOil = view.moments.filter { it.isOilChange || it.oilAction != null }.maxWithOrNull(STORY_ORDER)?.date
         if (lastOil != null) {
             val days = ChronoUnit.DAYS.between(lastOil, view.today)
-            if (days > oilCheckEveryDays) {
+            if (view.oilUse.checkNow) {
+                val left = view.oilUse.milesToMin ?: 0
+                out += Reminder("oilLow:${view.vehicle.id}:$lastOil", "$car: check the oil", "At the rate it's been going down, it could reach the minimum mark in about ${milesText(left)}.")
+            } else if (days > oilCheckEveryDays) {
                 out += Reminder("oil:${view.vehicle.id}:$lastOil:${days / oilCheckEveryDays}", "$car: check the oil", "It hasn't been checked for ${daysText(days)}.")
             }
         }

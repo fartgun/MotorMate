@@ -20,6 +20,7 @@ import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
 import uk.motormate.core.FaultCodes
 import uk.motormate.core.OilAction
+import uk.motormate.core.SymptomWhen
 import uk.motormate.core.Odometer
 import uk.motormate.core.Reading
 import uk.motormate.core.ReadingCheck
@@ -62,6 +63,8 @@ data class EntryForm(
     val jobId: String? = null,
     val oilChange: Boolean = false,
     val danger: DangerSign? = null,
+    val happensWhen: SymptomWhen? = null,
+    val seriesId: String? = null,
     val resolvedOn: String = "",
     val expires: String = "",
     val passed: Boolean? = null,
@@ -130,7 +133,7 @@ data class EntryForm(
             EntryType.SYMPTOM -> {
                 if (title.isBlank() && danger == null) bad[Field.TITLE] = "Describe what you noticed."
                 val resolved = optional(resolvedOn, Field.EXPIRES, "Use day/month/year.", ::parseUkDate)
-                symptom = SymptomDetail(id, system, danger, resolved)
+                symptom = SymptomDetail(id, system, danger, resolved, happensWhen, seriesId)
             }
             EntryType.MOT, EntryType.TAX, EntryType.INSURANCE -> {
                 val until = optional(expires, Field.EXPIRES, "Use day/month/year, such as 05/01/2027.", ::parseUkDate)
@@ -183,13 +186,16 @@ data class EntryForm(
     private fun othersReadings(view: CarView): List<Reading> = view.readings.filter { it.entryId != id }
 
     companion object {
-        fun new(type: EntryType, view: CarView, job: String? = null, part: String? = null): EntryForm {
+        fun new(type: EntryType, view: CarView, job: String? = null, part: String? = null, code: String? = null, again: String? = null): EntryForm {
             val j = view.job(job)
             val p = view.part(part)
+            val same = view.entry(again.orEmpty())
             return EntryForm(
                 id = newId(), type = type, isNew = true, createdAt = System.currentTimeMillis(), date = view.today.uk(),
-                title = j?.name.orEmpty(), jobId = j?.id, oilChange = false,
-                system = j?.system ?: p?.system ?: CarSystem.ENGINE, partId = p?.id,
+                title = j?.name ?: same?.entry?.title.orEmpty(), jobId = j?.id, oilChange = false, code = code.orEmpty(),
+                danger = same?.symptom?.danger, happensWhen = same?.symptom?.happensWhen,
+                seriesId = same?.symptom?.let { it.seriesId ?: same.entry.id },
+                system = j?.system ?: p?.system ?: same?.symptom?.system ?: CarSystem.ENGINE, partId = p?.id,
                 grade = view.entries.firstNotNullOfOrNull { it.oil?.grade?.ifBlank { null } }.orEmpty(),
                 employer = view.entries.firstNotNullOfOrNull { it.shift?.employer }.orEmpty(),
             )
@@ -210,7 +216,7 @@ data class EntryForm(
                 fullTank = e.fuel?.fullTank ?: true, missedPrevious = e.fuel?.missedPrevious ?: false,
                 system = e.service?.system ?: e.symptom?.system ?: part?.system ?: CarSystem.ENGINE,
                 jobId = e.service?.jobId, oilChange = e.service?.oilChange ?: false,
-                danger = e.symptom?.danger, resolvedOn = e.symptom?.resolvedOn.text(),
+                danger = e.symptom?.danger, happensWhen = e.symptom?.happensWhen, seriesId = e.symptom?.seriesId, resolvedOn = e.symptom?.resolvedOn.text(),
                 expires = e.renewal?.expiresOn.text(), passed = e.renewal?.passed,
                 partId = part?.id, partName = part?.name.orEmpty(), brand = part?.brand.orEmpty(), partNumber = part?.partNumber.orEmpty(),
                 shop = part?.shop.orEmpty(), warranty = part?.warrantyEnds.text(),

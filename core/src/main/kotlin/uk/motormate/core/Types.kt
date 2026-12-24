@@ -53,3 +53,16 @@ enum class DangerSign(val label: String, val advice: String) {
         "Don't drive it until the brakes have been checked.",
     ),
 }
+
+/** When a symptom shows up, so recordings made in the same conditions can be compared. */
+enum class SymptomWhen(val label: String) {
+    COLD_START("Cold start"),
+    WARM_START("Warm start"),
+    IDLING("Idling"),
+    ACCELERATING("Accelerating"),
+    CRUISING("Steady speed"),
+    BRAKING("Braking"),
+    TURNING("Turning"),
+    BUMPS("Over bumps"),
+    ALWAYS("All the time"),
+}

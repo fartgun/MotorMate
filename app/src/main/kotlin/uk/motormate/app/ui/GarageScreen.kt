@@ -110,6 +110,7 @@ private fun NextLine(number: Int, item: NextUp, go: (String) -> Unit) {
             go(
                 when (val t = item.target) {
                     is NextUp.Target.OpenEntry -> Routes.entry(t.id)
+                    is NextUp.Target.OpenCase -> Routes.case(t.code)
                     is NextUp.Target.OpenJob -> Routes.job(t.id)
                     NextUp.Target.LogOil -> Routes.add(EntryType.OIL)
                 },

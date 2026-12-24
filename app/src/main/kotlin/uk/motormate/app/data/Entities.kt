@@ -15,9 +15,12 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import uk.motormate.core.CarSystem
 import uk.motormate.core.DangerSign
+import uk.motormate.core.Effort
 import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
 import uk.motormate.core.OilAction
+import uk.motormate.core.SymptomWhen
+import uk.motormate.core.Verdict
 import java.time.LocalDate
 
 /*
@@ -54,6 +57,8 @@ data class Vehicle(
     val archived: Boolean = false,
     val archivedReason: String = "",
     val createdAt: Long = 0,
+    /** Oil between the dipstick's two marks, from the handbook. Without it, oil use can't be given in litres. */
+    val oilRangeMl: Int? = null,
 )
 
 @Serializable
@@ -134,6 +139,9 @@ data class SymptomDetail(
     val system: CarSystem,
     val danger: DangerSign? = null,
     val resolvedOn: Day? = null,
+    val happensWhen: SymptomWhen? = null,
+    /** The first entry about the same symptom, or null if this is it. */
+    val seriesId: String? = null,
 )
 
 /** MOT, tax and insurance all run out on a day. */
@@ -259,6 +267,31 @@ data class Attachment(
     val createdAt: Long = 0,
 )
 
+/** Something that might be behind a fault code, and what checking it showed. */
+@Serializable
+@Entity(
+    tableName = "cause",
+    foreignKeys = [
+        ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Entry::class, ["id"], ["evidenceEntryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("vehicleId"), Index("evidenceEntryId")],
+)
+data class Cause(
+    @PrimaryKey val id: String,
+    val vehicleId: String,
+    val code: String,
+    val name: String,
+    /** How to check it. */
+    val test: String = "",
+    val effort: Effort = Effort.LOOK,
+    val source: String = "",
+    val verdict: Verdict = Verdict.POSSIBLE,
+    val evidence: String = "",
+    val evidenceEntryId: String? = null,
+    val createdAt: Long = 0,
+)
+
 /** The owner's own wording for a code, used when the app has no checked meaning. */
 @Serializable
 @Entity(tableName = "code_meaning")
@@ -280,3 +313,6 @@ data class FullEntry(
     @Relation(parentColumn = "id", entityColumn = "entryId") val partEvent: PartEvent? = null,
     @Relation(parentColumn = "id", entityColumn = "entryId") val attachments: List<Attachment> = emptyList(),
 )
+
+val Attachment.isPicture get() = mimeType.startsWith("image/")
+val Attachment.isVideo get() = mimeType.startsWith("video/")

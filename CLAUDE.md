@@ -5,8 +5,7 @@ The guiding rule: **a feature that only stores data and never joins it to anythi
 
 ## State
 
-Phase 1 (foundations) is built. Next is phase 2: case files, gap chart, causes checklist, symptom clips, oil
-prediction, mechanic summary PDF. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
+Phases 1 and 2 are built. Next is phase 3. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
 
 | Phase | Contents |
 |---|---|
@@ -23,6 +22,7 @@ prediction, mechanic summary PDF. Build one phase at a time. Ask the owner befor
 - `core/`: plain Kotlin, no Android. All sums and joining-up rules. Tests run in seconds.
 - `app/data`: Room tables (also the export format), `Garage` (the only reader and writer), settings, photos.
 - `app/domain`: `CarView` joins one car's data up. `EntryForm` validates typing. Both plain Kotlin.
+- `app/pdf`: draws a `Doc` (plain description of a page, in `app/domain`) onto A4.
 - `app/backup`, `app/work`: export, import, automatic backup, the daily reminder check.
 - `app/ui`: Compose screens. `Parts.kt` has the shared pieces, `Theme.kt` the colours.
 - `seed/`: gitignored real data. `scripts/smoke.py`: drives the release build on an emulator in CI.
@@ -32,11 +32,14 @@ prediction, mechanic summary PDF. Build one phase at a time. Ask the owner befor
 - **Estimated mileages, links and statuses are never stored.** They are worked out from the timeline each time.
 - An upper-limit estimate (before the first reading) is shown as "at most" and never used in sums.
 - Money is whole pence, volumes millilitres, shift miles tenths. Ids are UUIDs so exports can be merged.
-- **Database changes:** raise the version, write a Migration, extend `MigrationTest`, commit the schema JSON, and give
-  new fields defaults so old exports load. Never add a destructive fallback.
+- **Database changes:** raise the version, add an `AutoMigration`, extend `MigrationTest`, commit the schema JSON, give
+  new fields defaults so old exports load, and raise `Snapshot.VERSION`. Never add a destructive fallback.
 - MotorMate is for the car, not work. Drops, pay, the HMRC claim and "does drop pay cover the car" belong in WorkMate.
 - Work miles come in through a "car-miles" file (`CarMilesFile`) that any app can write. WorkMate exports one: dates,
   miles and odometer readings only. `ShiftDetail.drops` and `mileagePayPence` are left over from 0.1.0 and only kept.
+- Oil use needs 300 miles between dipstick checks before anything is claimed. Litres need the size of the dipstick range,
+  given by the owner or learned from a level checked either side of a top-up.
+- Published causes (`KnownCauses`) are only saved once the owner touches one. The app reports facts and never says a fix worked.
 - Every status shows its reason. No evidence means "not known", never "fine". No scores or percentages.
 - Code meanings go in `FaultCodes.CHECKED` only with a source someone has read. Never invent specs, intervals or torques.
 - "Work miles count as X%" is the owner's own number. There is no published figure.

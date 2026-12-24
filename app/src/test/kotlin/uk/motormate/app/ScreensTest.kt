@@ -80,6 +80,7 @@ class ScreensTest {
         Example.entries.forEach { e ->
             garage.save(e.copy(entry = e.entry.copy(date = e.entry.date.plusDays(shift)), renewal = e.renewal?.copy(expiresOn = e.renewal.expiresOn!!.plusDays(shift))))
         }
+        garage.save(Example.cause)
     }
 
     @Test fun `log a returning code in a few taps and see what it joins up with`() {
@@ -155,6 +156,49 @@ class ScreensTest {
         waitFor("Log the mileage")
         shot("empty-garage")
         assertEquals("My car", runBlocking { db.dao().allVehicles() }.single().name)
+    }
+
+    @Test fun `a case file shows the gaps and lets a cause be ruled out with evidence`() {
+        example()
+        start()
+        ui.onNodeWithText("Look into P0016").performScrollTo().performClick()
+        waitFor("How far it gets")
+        shot("case")
+        ui.onNodeWithText("Every time").performScrollTo()
+        shot("case-lower")
+        ui.onNodeWithText("Timing chain", substring = true).performScrollTo().performClick()
+        waitFor("What did you find?")
+        ui.onNodeWithText("Ruled out").performClick()
+        ui.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("Say how you know")
+        ui.onNode(hasSetTextAction() and hasText("Evidence")).performTextInput("Marks line up")
+        shot("cause")
+        ui.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("How far it gets")
+        assertEquals("Marks line up", runBlocking { db.dao().allCauses() }.single { it.name.startsWith("Timing chain") }.evidence)
+    }
+
+    @Test fun `the oil tracker, faults shelf and symptom history draw`() {
+        example()
+        start()
+        ui.onNodeWithText("Workshop").performClick()
+        ui.onNodeWithText("Faults").performClick()
+        waitFor("Symptoms")
+        shot("faults")
+        ui.onNodeWithText("Rattle over bumps").performScrollTo().performClick()
+        waitFor("I noticed it again")
+        shot("symptom-history")
+        ui.onNodeWithText("I noticed it again").performScrollTo().performClick()
+        waitFor("Record sound")
+        shot("symptom-again")
+        ui.onNodeWithText("Save").performClick()
+        waitFor("Compare all 3 times")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Oil").performClick()
+        ui.onNodeWithText("Open the oil tracker").performClick()
+        waitFor("Level over the miles")
+        shot("oil-tracker")
     }
 
     /** Runs only where a real seed file exists, which is never on GitHub. */

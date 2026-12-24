@@ -43,8 +43,8 @@ class Garage @Inject constructor(
         val lists = combine(dao.entries(vehicle.id), dao.parts(vehicle.id), dao.jobs(vehicle.id), dao.specs(vehicle.id), dao.links(vehicle.id)) { e, p, j, s, l ->
             CarData(vehicle, e, p, j, s, l)
         }
-        return combine(lists, dao.codeNotes(), settings.flow.map { it.oilCheckEveryDays }.distinctUntilChanged()) { data, notes, days ->
-            CarView(data.copy(codeNotes = notes), LocalDate.now(), days)
+        return combine(lists, dao.codeNotes(), dao.causes(vehicle.id), settings.flow.map { it.oilCheckEveryDays }.distinctUntilChanged()) { data, notes, causes, days ->
+            CarView(data.copy(codeNotes = notes, causes = causes), LocalDate.now(), days)
         }
     }
 
@@ -56,6 +56,7 @@ class Garage @Inject constructor(
     suspend fun save(part: Part) = write { dao.save(part) }
     suspend fun save(note: CodeNote) = write { dao.save(note) }
     suspend fun save(link: Link) = write { dao.save(link) }
+    suspend fun save(cause: Cause) = write { dao.save(cause) }
 
     /** Saves an entry with whatever details it has, and the part it introduces if there is one, all or nothing. */
     suspend fun save(full: FullEntry, part: Part? = null, removedPhotos: List<Attachment> = emptyList()) {
@@ -95,6 +96,7 @@ class Garage @Inject constructor(
 
     suspend fun deleteJob(id: String) = write { dao.deleteJob(id) }
     suspend fun deleteSpec(id: String) = write { dao.deleteSpec(id) }
+    suspend fun deleteCause(id: String) = write { dao.deleteCause(id) }
     suspend fun deleteLink(id: String) = write { dao.deleteLink(id) }
 
     /** A part's fitted and removed entries mean nothing without it, so they go too. */
@@ -127,6 +129,12 @@ class Garage @Inject constructor(
             }
         }
         return ShiftImportResult(added, updated, others.size, import.skipped)
+    }
+
+    /** Clears out photos and clips added to an entry that was then never saved. Anything recent might still be on a form. */
+    suspend fun tidyFiles(now: Long = System.currentTimeMillis()) {
+        val used = dao.allAttachments().map { it.fileName }.toSet()
+        photos.folder.listFiles().orEmpty().filter { it.name !in used && now - it.lastModified() > 2 * 24 * 60 * 60 * 1000L }.forEach { it.delete() }
     }
 
     private suspend fun write(block: suspend () -> Unit) {

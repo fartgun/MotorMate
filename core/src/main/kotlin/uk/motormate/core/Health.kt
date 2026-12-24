@@ -10,7 +10,7 @@ data class JobDue(val jobId: String, val name: String, val system: CarSystem, va
 
 /** Every status comes with the evidence for it. With no evidence, the answer is "not known", not "fine". */
 object Health {
-    fun of(today: LocalDate, moments: List<Moment>, jobs: List<JobDue>, oilCheckEveryDays: Int): List<SystemHealth> =
+    fun of(today: LocalDate, moments: List<Moment>, jobs: List<JobDue>, oilCheckEveryDays: Int, oilUse: OilSummary? = null): List<SystemHealth> =
         CarSystem.entries.map { system ->
             val stop = mutableListOf<String>()
             val attention = mutableListOf<String>()
@@ -19,7 +19,7 @@ object Health {
             Story.openCodes(moments).filter { FaultCodes.system(it.code!!) == system }.forEach {
                 attention += "${it.code} seen ${it.date.uk()} and not cleared since"
             }
-            moments.filter { it.type == EntryType.SYMPTOM && it.system == system && !it.resolved }.sortedWith(STORY_ORDER).forEach {
+            Story.openSymptoms(moments).filter { it.system == system }.forEach {
                 if (it.danger != null) stop += "${it.danger.label}, logged ${it.date.uk()}. ${it.danger.advice}"
                 else attention += "Symptom still open: ${it.title}"
             }
@@ -30,7 +30,7 @@ object Health {
                     else -> Unit
                 }
             }
-            if (system == CarSystem.OIL) oil(today, moments, oilCheckEveryDays, stop, attention, fine)
+            if (system == CarSystem.OIL) oil(today, moments, oilCheckEveryDays, oilUse, stop, attention, fine)
 
             if (fine.isEmpty()) {
                 moments.filter { it.system == system && it.type != EntryType.SYMPTOM }.maxWithOrNull(STORY_ORDER)
@@ -45,7 +45,7 @@ object Health {
         }
 
     private fun oil(
-        today: LocalDate, moments: List<Moment>, checkEvery: Int,
+        today: LocalDate, moments: List<Moment>, checkEvery: Int, use: OilSummary?,
         stop: MutableList<String>, attention: MutableList<String>, fine: MutableList<String>,
     ) {
         val known = moments.filter { it.isOilChange || it.oilAction != null }.maxWithOrNull(STORY_ORDER)
@@ -55,12 +55,13 @@ object Health {
         }
         val days = known.date.daysTo(today)
         val level = known.oilPercent
+        if (use?.checkNow == true && (level == null || level > 25)) attention += "Oil is probably getting low. Check the dipstick"
         when {
             level != null && level <= 0 ->
                 stop += "Oil was at or below the minimum mark on ${known.date.uk()}. Top it up before driving"
             level != null && level <= 25 -> attention += "Oil was near the minimum mark on ${known.date.uk()}"
         }
         if (days > checkEvery) attention += "Oil not checked for ${daysText(days)}"
-        else if (level == null || level > 25) fine += "${if (known.isOilChange) "Oil changed" else "Oil checked"} ${known.date.uk()}"
+        else if (attention.isEmpty() && (level == null || level > 25)) fine += "${if (known.isOilChange) "Oil changed" else "Oil checked"} ${known.date.uk()}"
     }
 }

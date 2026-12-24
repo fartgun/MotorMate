@@ -37,10 +37,16 @@ class MigrationTest {
                 "INSERT INTO entry (id,vehicleId,type,date,dateApprox,odometer,odometerSuspect,title,costPence,notes,createdAt,updatedAt) " +
                     "VALUES ('e','car','FAULT','2026-01-02',0,60000,0,'',NULL,'kept',1,1)",
             )
+            it.execSQL(
+                "INSERT INTO entry (id,vehicleId,type,date,dateApprox,odometer,odometerSuspect,title,costPence,notes,createdAt,updatedAt) " +
+                    "VALUES ('s','car','SYMPTOM','2026-01-03',0,NULL,0,'Grind',NULL,'',1,1)",
+            )
+            it.execSQL("INSERT INTO symptom (entryId,system,danger,resolvedOn) VALUES ('s','ENGINE',NULL,NULL)")
             it.execSQL("INSERT INTO fault (entryId,code,`action`,readings) VALUES ('e','P0016','SEEN','')")
         }
-        val db = Room.databaseBuilder(context, MotorDatabase::class.java, "old.db").addMigrations(*MotorDatabase.MIGRATIONS).allowMainThreadQueries().build()
-        assertEquals("kept", db.dao().allEntries().single().notes)
+        val db = Room.databaseBuilder(context, MotorDatabase::class.java, "old.db").allowMainThreadQueries().build()
+        assertEquals("kept", db.dao().allEntries().first { it.id == "e" }.notes)
+        assertEquals("s", db.dao().allSymptoms().single().entryId)
         assertEquals("P0016", db.dao().allFaults().single().code)
         db.close()
     }

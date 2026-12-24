@@ -13,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
-/** Photos live in the app's private folder. Only their file names are in the database. */
+/** Photos, sound clips and videos live in the app's private folder. Only their file names are in the database. */
 @Singleton
 class Photos @Inject constructor(@ApplicationContext private val context: Context) {
     val folder: File get() = File(context.filesDir, "photos").apply { mkdirs() }
@@ -33,8 +33,21 @@ class Photos @Inject constructor(@ApplicationContext private val context: Contex
         Attachment(id, entryId, name, "image/jpeg", System.currentTimeMillis())
     }
 
-    /** A place for the camera app to write to. */
-    fun cameraFile(): File = File(File(context.cacheDir, "camera").apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
+    /** Moves a finished recording in as it is. */
+    suspend fun addClip(entryId: String, from: File, mimeType: String): Attachment = withContext(Dispatchers.IO) {
+        if (!from.exists() || from.length() == 0L) throw java.io.IOException("empty clip")
+        val id = UUID.randomUUID().toString()
+        val name = "$id.${from.extension}"
+        from.copyTo(file(name))
+        from.delete()
+        Attachment(id, entryId, name, mimeType, System.currentTimeMillis())
+    }
+
+    /** A place for the camera or microphone to write to until the result is kept. */
+    fun newCapture(extension: String): File = File(File(context.cacheDir, "camera").apply { mkdirs() }, "${UUID.randomUUID()}.$extension")
+
+    /** A finished document, ready to hand to another app. */
+    fun sharedFile(name: String): File = File(File(context.cacheDir, "shared").apply { mkdirs() }, name.replace(Regex("[^A-Za-z0-9 ._-]"), " "))
 
     private companion object { const val MAX_SIDE = 2400 }
 }

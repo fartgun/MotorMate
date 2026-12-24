@@ -49,6 +49,7 @@ class DailyWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        garage.tidyFiles()
         backup.runAutomatic()?.let { notify(context, "backup", context.getString(R.string.backup_failed), it) }
 
         // Without permission nothing would show, so leave the reminders unsent until there is.
