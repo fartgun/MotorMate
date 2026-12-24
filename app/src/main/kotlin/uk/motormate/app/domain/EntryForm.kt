@@ -32,7 +32,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class Field { DATE, ODOMETER, COST, TITLE, CODE, LEVEL, LITRES, EXPIRES, PART, WARRANTY, MILES, DROPS, PAY }
+enum class Field { DATE, ODOMETER, COST, TITLE, CODE, LEVEL, LITRES, EXPIRES, PART, WARRANTY, MILES }
 
 /** What has been typed so far, as text. It survives Android closing the app while the camera is open. */
 @Serializable
@@ -72,11 +72,9 @@ data class EntryForm(
     val shop: String = "",
     val warranty: String = "",
     val employer: String = "",
-    val externalId: String? = null,
-    val odometerStart: Int? = null,
     val miles: String = "",
-    val drops: String = "",
-    val pay: String = "",
+    /** The shift as saved, so editing it keeps what this form doesn't show. */
+    val savedShift: ShiftDetail? = null,
     val photos: List<Attachment> = emptyList(),
     val removedPhotos: List<Attachment> = emptyList(),
 ) {
@@ -160,9 +158,7 @@ data class EntryForm(
             EntryType.SHIFT, EntryType.TRIP -> {
                 val driven = miles.trim().toBigDecimalOrNull()?.toDouble()?.takeIf { it > 0 && it < 2000 }
                 if (driven == null) bad[Field.MILES] = "How many miles did you drive?"
-                val count = optional(drops, Field.DROPS, "A whole number.") { it.trim().toIntOrNull()?.takeIf { n -> n >= 0 } }
-                val paid = optional(pay, Field.PAY, "An amount in pounds, such as 18.00.", ::parsePounds)
-                shift = ShiftDetail(id, externalId, employer.trim(), odometerStart, ((driven ?: 0.0) * 10).roundToInt(), count ?: 0, paid ?: 0)
+                shift = (savedShift ?: ShiftDetail(id)).copy(employer = employer.trim(), milesTenths = ((driven ?: 0.0) * 10).roundToInt())
             }
             EntryType.MOD, EntryType.NOTE -> if (title.isBlank()) bad[Field.TITLE] = "Give it a short title."
             EntryType.ODOMETER, EntryType.PURCHASE -> Unit
@@ -218,9 +214,9 @@ data class EntryForm(
                 expires = e.renewal?.expiresOn.text(), passed = e.renewal?.passed,
                 partId = part?.id, partName = part?.name.orEmpty(), brand = part?.brand.orEmpty(), partNumber = part?.partNumber.orEmpty(),
                 shop = part?.shop.orEmpty(), warranty = part?.warrantyEnds.text(),
-                employer = e.shift?.employer.orEmpty(), externalId = e.shift?.externalId, odometerStart = e.shift?.odometerStart,
+                employer = e.shift?.employer.orEmpty(), savedShift = e.shift,
                 miles = e.shift?.let { (it.milesTenths / 10.0).toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty(),
-                drops = e.shift?.drops?.toString().orEmpty(), pay = e.shift?.mileagePayPence.money(), photos = e.attachments,
+                photos = e.attachments,
             )
         }
     }

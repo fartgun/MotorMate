@@ -12,7 +12,7 @@ prediction, mechanic summary PDF. Build one phase at a time. Ask the owner befor
 |---|---|
 | 1 | Timeline, cars, odometer, jobs, parts, specs, reminders, export/import, code and oil logging, shift import |
 | 2 | Detective and oil tracker |
-| 3 | Money: mpg, true cost, does drop pay cover the car |
+| 3 | Money: mpg, true cost per mile |
 | 4 | MOT, tax, fuel prices |
 | 5 | Job mode, build planner, history pack, widget |
 | 6 | Automatic trips, then OBD2 |
@@ -34,9 +34,9 @@ prediction, mechanic summary PDF. Build one phase at a time. Ask the owner befor
 - Money is whole pence, volumes millilitres, shift miles tenths. Ids are UUIDs so exports can be merged.
 - **Database changes:** raise the version, write a Migration, extend `MigrationTest`, commit the schema JSON, and give
   new fields defaults so old exports load. Never add a destructive fallback.
-- MotorMate stands alone and works for any car and any employer. WorkMate is one optional import (`WorkMateBackup`),
-  reading its ordinary backup file. WorkMate itself isn't changed.
-- The HMRC mileage claim stays in WorkMate.
+- MotorMate is for the car, not work. Drops, pay, the HMRC claim and "does drop pay cover the car" belong in WorkMate.
+- Work miles come in through a "car-miles" file (`CarMilesFile`) that any app can write. WorkMate exports one: dates,
+  miles and odometer readings only. `ShiftDetail.drops` and `mileagePayPence` are left over from 0.1.0 and only kept.
 - Every status shows its reason. No evidence means "not known", never "fine". No scores or percentages.
 - Code meanings go in `FaultCodes.CHECKED` only with a source someone has read. Never invent specs, intervals or torques.
 - "Work miles count as X%" is the owner's own number. There is no published figure.

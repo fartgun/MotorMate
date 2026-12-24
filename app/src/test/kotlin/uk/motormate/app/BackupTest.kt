@@ -138,12 +138,13 @@ class BackupTest {
     }
 
     @Test fun `importing shifts twice updates them, and skips an earlier car's`() = runTest {
-        fun shift(id: String, date: String, drops: Int) = ImportedShift("workmate:$id", "Pizza place", LocalDate.parse(date), null, null, null, 200, drops, 1000)
+        fun shift(id: String, date: String, miles: Int) = ImportedShift("workmate:$id", "Pizza place", LocalDate.parse(date), null, null, miles * 10)
         val from = LocalDate.parse("2026-01-05")
         val r1 = garage.importShifts("car", ShiftImport(listOf(shift("1", "2026-06-20", 15), shift("2", "2026-06-21", 9), shift("0", "2025-12-01", 3)), 0), from)
         assertEquals(listOf(1, 1, 1), listOf(r1.added, r1.updated, r1.outsideOwnership))
         val shifts = garage.viewOf(Example.car).entries.mapNotNull { it.shift }
-        assertEquals(listOf(9, 15), shifts.map { it.drops }.sorted())
+        assertEquals(listOf(90, 150), shifts.map { it.milesTenths }.sorted())
+        assertEquals("drops saved by 0.1.0 survive a new import", 14, shifts.first { it.externalId == "workmate:1" }.drops)
     }
 
     @Test fun `finishing a one-off job takes it off the list`() = runTest {

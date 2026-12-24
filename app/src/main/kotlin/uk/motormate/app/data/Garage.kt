@@ -122,7 +122,7 @@ class Garage @Inject constructor(
                     (old ?: Entry(id, vehicleId, EntryType.SHIFT, s.date, createdAt = now))
                         .copy(date = s.date, odometer = s.odoEnd, updatedAt = now),
                 )
-                dao.save(ShiftDetail(id, s.externalId, s.employer, s.odoStart, s.milesTenths ?: 0, s.drops, s.mileagePayPence))
+                dao.save((known ?: ShiftDetail(id, s.externalId)).copy(employer = s.employer, odometerStart = s.odoStart, milesTenths = s.milesTenths))
                 if (known == null) added++ else updated++
             }
         }

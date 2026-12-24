@@ -3,6 +3,7 @@ package uk.motormate.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -48,37 +49,34 @@ class MoneyAndImportTest {
         assertEquals(10.0, s.pencePerMile!!, 0.001)
     }
 
-    private val backup = """
-      {"app":"WorkMate","jobs":[
-        {"id":"j1","name":"Pizza","delivery":true,"vehicle":"car","perDelivery":1.8,"perMile":"","farExtra":"0.5",
-         "rateChanges":[{"from":"2026-06-10","perDelivery":"1.30"}]},
-        {"id":"j2","name":"Moped","delivery":true,"vehicle":"moped"},
-        {"id":"j3","name":"Office"}],
-       "shifts":[
-        {"id":"a","jobId":"j1","date":"2026-06-01","start":"17:00","delivery":{"count":10,"far":2,"odoStart":"1000","odoEnd":"1040.4"}},
-        {"id":"b","jobId":"j1","date":"2026-06-10","delivery":{"count":"10","miles":"35.5"}},
-        {"id":"c","jobId":"j1","date":"2026-06-11","delivery":{"count":5}},
-        {"id":"d","jobId":"j1","date":"2026-07-11","delivery":{"count":5,"miles":3}},
-        {"id":"e","jobId":"j2","date":"2026-06-11","delivery":{"count":5,"miles":3}},
-        {"id":"f","jobId":"j3","date":"2026-06-11"},
-        {"id":"g","jobId":"j1","date":"2026-06-12","off":true},
-        {"id":"h","jobId":"j1","date":"2026-06-13","delivery":{"count":1,"odoStart":1100,"odoEnd":1000,"miles":12}}]}
+    private val file = """
+      {"format":"car-miles","version":1,"source":"WorkMate","unit":"mi","somethingNew":true,"trips":[
+        {"id":"b","date":"2026-06-10","purpose":"Pizza","distance":35.5},
+        {"id":"a","date":"2026-06-01","purpose":"Pizza","distance":40.4,"odometerStart":1000,"odometerEnd":1040.4},
+        {"id":"future","date":"2026-07-11","distance":3},
+        {"id":"bad","date":"someday","distance":3},
+        {"id":"none","date":"2026-06-12","distance":0},
+        {"id":"h","date":"2026-06-13","distance":12,"odometerStart":1100,"odometerEnd":1000}]}
     """
 
-    @Test fun `reads shifts driven in your own car, with the pay rate in force that day`() {
-        val r = WorkMateBackup.read(backup, today)
+    @Test fun `reads the miles and odometer readings from a car miles file`() {
+        val r = CarMilesFile.read(file, today)
         assertEquals(listOf("workmate:a", "workmate:b", "workmate:h"), r.shifts.map { it.externalId })
         val a = r.shifts[0]
         assertEquals(1000 to 1040, a.odoStart to a.odoEnd)
         assertEquals(404, a.milesTenths)
-        assertEquals(1900, a.mileagePayPence)
-        assertEquals(1300, r.shifts[1].mileagePayPence)
-        assertEquals("one shift had no miles", 1, r.skipped)
+        assertEquals("Work", r.shifts[2].employer)
         assertNull("a backwards pair is not trusted", r.shifts[2].odoEnd)
+        assertEquals(3, r.skipped)
     }
 
     @Test fun `refuses other files politely`() {
-        assertThrows(NotAShiftFile::class.java) { WorkMateBackup.read("{}", today) }
-        assertThrows(NotAShiftFile::class.java) { WorkMateBackup.read("not json", today) }
+        fun problem(text: String) = assertThrows(NotAShiftFile::class.java) { CarMilesFile.read(text, today) }.message!!
+        problem("{}")
+        problem("[]")
+        problem("not json")
+        problem(file.replace("\"mi\"", "\"km\""))
+        problem(file.replace("\"version\":1", "\"version\":2"))
+        assertTrue("Export car miles" in problem("""{"app":"WorkMate","shifts":[]}"""))
     }
 }

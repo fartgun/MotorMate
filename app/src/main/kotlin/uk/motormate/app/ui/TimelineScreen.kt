@@ -112,7 +112,7 @@ fun FullEntry.dateText() = (if (entry.dateApprox) "Around " else "") + entry.dat
 private fun shortDetail(e: FullEntry): String? = when {
     e.oil?.addedMl != null -> litres(e.oil.addedMl) + " added"
     e.fuel != null -> litres(e.fuel.ml) + if (e.fuel.fullTank) ", filled to the top" else ", part fill"
-    e.shift != null -> "${tenths(e.shift.milesTenths)} miles, ${e.shift.drops} drops"
+    e.shift != null -> "${tenths(e.shift.milesTenths)} miles"
     e.symptom?.danger != null -> e.symptom.danger.label
     else -> null
 }
@@ -157,8 +157,8 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
             e.renewal?.expiresOn?.let { Fact("Runs out", it.uk()) }
             e.shift?.let { s ->
                 Fact("Driven", "${tenths(s.milesTenths)} miles")
-                Fact("Drops", s.drops.toString())
-                Fact("Paid towards mileage", pounds(s.mileagePayPence))
+                if (s.drops > 0) Fact("Drops", s.drops.toString())
+                if (s.mileagePayPence > 0) Fact("Paid towards mileage", pounds(s.mileagePayPence))
             }
             car.part(e.partEvent?.partId)?.let { part -> LineItem(part.name, "See this part's life", { go(Routes.part(part.id)) }) }
         }

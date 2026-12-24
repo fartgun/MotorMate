@@ -158,6 +158,7 @@ data class ShiftDetail(
     val employer: String = "",
     val odometerStart: Int? = null,
     val milesTenths: Int = 0,
+    /** Drops and pay belong in the work app. Only 0.1.0 asked for them, so they are kept and shown but no longer filled in. */
     val drops: Int = 0,
     val mileagePayPence: Int = 0,
 )

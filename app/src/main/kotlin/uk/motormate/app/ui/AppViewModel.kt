@@ -30,8 +30,8 @@ import uk.motormate.app.data.ThemeChoice
 import uk.motormate.app.data.Vehicle
 import uk.motormate.app.domain.CarView
 import uk.motormate.core.EntryType
+import uk.motormate.core.CarMilesFile
 import uk.motormate.core.NotAShiftFile
-import uk.motormate.core.WorkMateBackup
 import uk.motormate.core.uk
 import java.io.File
 import java.time.LocalDate
@@ -127,13 +127,13 @@ class AppViewModel @Inject constructor(
         val text = withContext(Dispatchers.IO) {
             (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException()).use { it.readBytes().decodeToString() }
         }
-        val found = WorkMateBackup.read(text, LocalDate.now())
+        val found = CarMilesFile.read(text, LocalDate.now())
         val owned = car.entries.filter { it.entry.type == EntryType.PURCHASE }.minOfOrNull { it.entry.date }
         val r = garage.importShifts(car.vehicle.id, found, owned)
         val bits = listOfNotNull(
             "${r.added} added", "${r.updated} updated",
             if (r.outsideOwnership > 0) "${r.outsideOwnership} left out from before ${owned!!.uk()}, when you bought this car" else null,
-            if (r.noMiles > 0) "${r.noMiles} had no miles" else null,
+            if (r.noMiles > 0) "${r.noMiles} couldn't be used" else null,
         )
         say("Shifts: " + bits.joinToString(", ") + ".")
     }

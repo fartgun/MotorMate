@@ -192,8 +192,6 @@ fun EditEntryScreen(
             EntryType.SHIFT, EntryType.TRIP -> {
                 Input("Miles driven", form.miles, { set(form.copy(miles = it)) }, error = wrong(Field.MILES), keyboard = KeyboardType.Decimal)
                 Input("Who for", form.employer, { set(form.copy(employer = it)) })
-                Input("Drops", form.drops, { set(form.copy(drops = it)) }, error = wrong(Field.DROPS), keyboard = KeyboardType.Number)
-                Input("Paid towards mileage", form.pay, { set(form.copy(pay = it)) }, error = wrong(Field.PAY), keyboard = KeyboardType.Decimal, hint = "Delivery or mileage pay only, not wages or tips.")
                 OdometerInput(car, form, ::set, wrong(Field.ODOMETER), "Odometer at the end")
             }
             EntryType.PURCHASE, EntryType.MOD, EntryType.NOTE -> {

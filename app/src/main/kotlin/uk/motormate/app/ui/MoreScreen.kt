@@ -91,7 +91,7 @@ fun MoreScreen(model: AppViewModel, car: CarView, settings: Settings, go: (Strin
         QuietButton("Restore an earlier copy") { copies = true }
 
         Heading("Work shifts")
-        Text("Bring in shifts from a WorkMate backup file. Each one adds the odometer readings, miles, drops and mileage pay. Importing again only updates what's changed.")
+        Text("Bring in the miles and odometer readings from your shifts, so wear and mileage estimates are closer to the truth. In WorkMate, use You, then Export car miles. Importing again only updates what's changed.")
         QuietButton("Import shifts") { shifts.launch(ANY) }
         Faded("Not using WorkMate? Add work shifts by hand from the timeline.")
 
