@@ -41,6 +41,13 @@ class MoneyAndImportTest {
         assertNull(Costs.summary(today, items, readings(1100)).pencePerMile)
     }
 
+    @Test fun `costs from before the first reading don't inflate cost per mile`() {
+        val items = listOf(CostItem(LocalDate.parse("2026-01-01"), EntryType.FUEL, 99_000), CostItem(LocalDate.parse("2026-06-01"), EntryType.FUEL, 5000))
+        val s = Costs.summary(today, items, listOf(Reading("a", LocalDate.parse("2026-05-01"), 1000), Reading("b", today, 1500)))
+        assertEquals(104_000, s.total)
+        assertEquals(10.0, s.pencePerMile!!, 0.001)
+    }
+
     private val backup = """
       {"app":"WorkMate","jobs":[
         {"id":"j1","name":"Pizza","delivery":true,"vehicle":"car","perDelivery":1.8,"perMile":"","farExtra":"0.5",

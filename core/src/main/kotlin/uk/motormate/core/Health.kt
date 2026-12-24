@@ -16,12 +16,12 @@ object Health {
             val attention = mutableListOf<String>()
             val fine = mutableListOf<String>()
 
+            Story.openCodes(moments).filter { FaultCodes.system(it.code!!) == system }.forEach {
+                attention += "${it.code} seen ${it.date.uk()} and not cleared since"
+            }
             moments.filter { it.type == EntryType.SYMPTOM && it.system == system && !it.resolved }.sortedWith(STORY_ORDER).forEach {
                 if (it.danger != null) stop += "${it.danger.label}, logged ${it.date.uk()}. ${it.danger.advice}"
                 else attention += "Symptom still open: ${it.title}"
-            }
-            Story.openCodes(moments).filter { FaultCodes.system(it.code!!) == system }.forEach {
-                attention += "${it.code} seen ${it.date.uk()} and not cleared since"
             }
             jobs.filter { it.system == system }.forEach {
                 when (it.due.state) {

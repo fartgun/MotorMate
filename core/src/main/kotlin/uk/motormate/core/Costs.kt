@@ -20,16 +20,16 @@ object Costs {
     fun summary(today: LocalDate, items: List<CostItem>, readings: List<Reading>): CostSummary {
         val running = items.filter { it.type != EntryType.PURCHASE && it.date <= today }
         val since = running.minOfOrNull { it.date }
-        val miles = if (since == null) null else {
-            val start = Odometer.estimate(since, readings)
-            val end = Odometer.estimate(today, readings)
-            if (start == null || end == null) null else (end.miles - start.miles).coerceAtLeast(0)
+        // Miles are only known from the first reading on, so only costs from then on are divided by them.
+        val from = readings.minOfOrNull { it.date }?.let { first -> since?.let { maxOf(it, first) } }
+        val miles = if (from == null || from > today) null else {
+            (Odometer.estimate(today, readings)!!.miles - Odometer.estimate(from, readings)!!.miles).coerceAtLeast(0)
         }
         val total = running.sumOf { it.pence }
         return CostSummary(
             last30Days = running.filter { it.date > today.minusDays(30) }.sumOf { it.pence },
             total = total,
-            pencePerMile = miles?.takeIf { it >= MIN_MILES }?.let { total.toDouble() / it },
+            pencePerMile = miles?.takeIf { it >= MIN_MILES }?.let { m -> running.filter { it.date >= from!! }.sumOf { it.pence }.toDouble() / m },
             miles = miles,
             since = since,
         )

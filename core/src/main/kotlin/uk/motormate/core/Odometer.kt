@@ -8,10 +8,13 @@ import kotlin.math.roundToInt
 data class Reading(val entryId: String, val date: LocalDate, val miles: Int)
 
 data class Estimate(val miles: Int, val basis: Basis) {
+    /** An upper limit isn't close enough to count miles with: a year could have passed. */
+    val usable get() = basis != Basis.AT_MOST
+
     enum class Basis(val explanation: String) {
         SAME_DAY("from a reading taken the same day"),
         BETWEEN("worked out from the readings either side"),
-        PROJECTED("projected from recent driving"),
+        PROJECTED("worked out from recent driving"),
         AT_LEAST("the last reading, so the real figure may be higher"),
         AT_MOST("the first reading, so the real figure may be lower"),
     }

@@ -23,7 +23,7 @@ class StoryTest {
     }
 
     @Test fun `estimated mileages are described as about`() =
-        assertTrue(Story.connections(cleared, all).any { it.otherId == "seen" && it.text == "First logged about 500 miles before being cleared" })
+        assertTrue(Story.connections(cleared, all).any { it.otherId == "seen" && it.text == "Seen about 500 miles before being cleared" })
 
     @Test fun `a cleared code knows it came back`() =
         assertTrue(Story.connections(cleared, all).any { it.text == "Came back 75 miles later" })

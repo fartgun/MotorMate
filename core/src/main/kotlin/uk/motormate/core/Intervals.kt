@@ -41,7 +41,10 @@ object Intervals {
 
     fun due(rule: IntervalRule, last: LastDone?, usage: Usage, byDate: LocalDate? = null, byMiles: Int? = null): Due {
         if (byDate != null || byMiles != null) return fixed(byDate, byMiles, usage)
-        if (!rule.repeats) return Due(Due.State.PLANNED, "Planned, with no deadline set", 0.5)
+        if (!rule.repeats) {
+            return if (last == null) Due(Due.State.PLANNED, "Planned, with no deadline set", 0.5)
+            else Due(Due.State.PLANNED, "Last done ${last.date.uk()}. Set an interval to get a countdown", 0.4)
+        }
         if (last == null) return Due(Due.State.NO_HISTORY, "No record of when this was last done", 0.85)
 
         val limits = mutableListOf<Limit>()

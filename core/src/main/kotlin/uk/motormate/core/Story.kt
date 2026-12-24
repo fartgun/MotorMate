@@ -55,7 +55,7 @@ object Story {
                     if (last?.faultAction == FaultAction.CLEARED) add(last) { "Came back ${gap(it, entry)} after it was cleared" }
                     else add(last) { "Also seen ${gap(it, entry)} earlier" }
                 } else {
-                    add(same.firstOrNull { it.faultAction == FaultAction.SEEN }) { "First logged ${gap(it, entry)} before being cleared" }
+                    add(same.firstOrNull { it.faultAction == FaultAction.SEEN }) { "Seen ${gap(it, entry)} before being cleared" }
                     add(after.firstOrNull { it.code == entry.code && it.faultAction == FaultAction.SEEN }) { "Came back ${gap(entry, it)} later" }
                 }
                 add(before.firstOrNull { it.isOilChange }) { "Last oil change, ${gap(it, entry)} before" }
