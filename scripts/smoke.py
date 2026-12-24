@@ -1,10 +1,14 @@
 """Drives the release build on an emulator: add a car, log things, restart, update, and check nothing was lost."""
+import base64
+import io
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from PIL import Image
 
 APK = sys.argv[1]
 APP = "uk.motormate.app"
@@ -20,7 +24,20 @@ def adb(*args, binary=False):
 
 
 def shot(name):
-    (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    """Saves a picture, and puts a small copy in the log so it can be seen without downloading anything."""
+    data = adb("exec-out", "screencap", "-p", binary=True)
+    (OUT / f"{name}.png").write_bytes(data)
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im.thumbnail((420, 1000))
+    small = io.BytesIO()
+    im.save(small, "JPEG", quality=60)
+    print(f"PICTURE {name} {base64.b64encode(small.getvalue()).decode()}", flush=True)
+
+
+def hide_keyboard():
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(1)
 
 
 def nodes():
@@ -59,12 +76,17 @@ def start():
 
 adb("install", "-r", APK)
 adb("logcat", "-c")
+adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
 start()
+tap("Add a car")
+find("Your car")
+hide_keyboard()
+adb("shell", "input", "keyevent", "BACK")
 tap("Add a car")
 tap("Name")
 type_text("Testcar")
 shot("1-keyboard-open")
-adb("shell", "input", "keyevent", "BACK")
+hide_keyboard()
 size = [int(n) for n in re.findall(r"\d+", adb("shell", "wm", "size"))][:2]
 for _ in range(3):
     adb("shell", "input", "swipe", str(size[0] // 2), str(size[1] * 3 // 4), str(size[0] // 2), str(size[1] // 4), "200")
@@ -81,6 +103,7 @@ shot("3-code-keyboard")
 tap("Save")
 find("Joined to")
 shot("4-code-saved")
+hide_keyboard()
 adb("shell", "input", "keyevent", "BACK")
 find("Look into P0016")
 shot("5-garage")

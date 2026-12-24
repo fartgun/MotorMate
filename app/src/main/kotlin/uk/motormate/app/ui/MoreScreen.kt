@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings as PhoneSettings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -202,6 +203,7 @@ private fun CarForm(old: Vehicle?, onSave: (Vehicle) -> Unit) {
 fun WelcomeScreen(model: AppViewModel) {
     var adding by rememberSaveable { mutableStateOf(false) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::readImport) }
+    BackHandler(adding) { adding = false }
     if (adding) {
         Page("Your car", { adding = false }) { CarForm(null) { model.saveVehicle(it, select = true) {} } }
         return

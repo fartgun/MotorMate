@@ -39,7 +39,7 @@ fun parsePounds(text: String): Int? {
     return clean.toBigDecimal().movePointRight(2).toInt()
 }
 
-/** "113,440" to 113440. Rejects decimals, so 11344.0 can't quietly become a reading ten times out. */
+/** "50,000" to 50000. Rejects decimals, so 5000.0 can't quietly become a reading ten times out. */
 fun parseMiles(text: String): Int? {
     val clean = text.trim().replace(",", "").replace(" ", "")
     if (!Regex("""\d{1,7}""").matches(clean)) return null
