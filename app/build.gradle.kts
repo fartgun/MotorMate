@@ -46,7 +46,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // GitHub has no signing key, so its trial run of the release build uses a throwaway one.
             signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug").takeIf { project.hasProperty("throwawaySigning") }
         }
     }
 
@@ -55,8 +57,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    testOptions { unitTests.isIncludeAndroidResources = true }
-    sourceSets.getByName("test").assets.srcDir("schemas")
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxParallelForks = 2
+            it.maxHeapSize = "2g"
+            it.systemProperty("roborazzi.test.record", "true")
+        }
+    }
+    // Only debug builds carry these. MigrationTest reads them from there.
+    sourceSets.getByName("debug").assets.directories.add("schemas")
 }
 
 // Room writes the shape of every database version here. Migration tests replay them.
