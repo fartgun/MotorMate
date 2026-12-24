@@ -1,0 +1,142 @@
+package uk.motormate.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uk.motormate.app.backup.Backup
+import uk.motormate.app.backup.BadBackup
+import uk.motormate.app.backup.Loaded
+import uk.motormate.app.data.Attachment
+import uk.motormate.app.data.FullEntry
+import uk.motormate.app.data.Garage
+import uk.motormate.app.data.Photos
+import uk.motormate.app.data.Settings
+import uk.motormate.app.data.SettingsStore
+import uk.motormate.app.data.ThemeChoice
+import uk.motormate.app.data.Vehicle
+import uk.motormate.app.domain.CarView
+import uk.motormate.core.EntryType
+import uk.motormate.core.NotAShiftFile
+import uk.motormate.core.WorkMateBackup
+import uk.motormate.core.uk
+import java.io.File
+import java.time.LocalDate
+import javax.inject.Inject
+
+sealed interface UiState {
+    data object Loading : UiState
+    data class Ready(val car: CarView?, val vehicles: List<Vehicle>, val settings: Settings) : UiState
+}
+
+/** Holds what the screens show. It outlives rotation; the screens themselves are thrown away and redrawn. */
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    val garage: Garage,
+    val photos: Photos,
+    private val settings: SettingsStore,
+    private val backup: Backup,
+) : ViewModel() {
+    val state: StateFlow<UiState> = combine(garage.current, garage.vehicles, settings.flow) { car, all, s -> UiState.Ready(car, all, s) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
+    val messages = messageChannel.receiveAsFlow()
+
+    /** An import that has been read and is waiting for the owner to say what to do with it. */
+    val pendingImport = MutableStateFlow<Loaded?>(null)
+
+    fun say(text: String) { messageChannel.trySend(text) }
+
+    /** Runs a change and reports any failure in words, instead of crashing or failing silently. */
+    fun act(done: String? = null, then: () -> Unit = {}, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                then()
+                done?.let(::say)
+            } catch (e: BadBackup) {
+                say(e.message!!)
+            } catch (e: NotAShiftFile) {
+                say(e.message!!)
+            } catch (_: java.io.IOException) {
+                say("The file couldn't be read or written.")
+            } catch (_: android.database.sqlite.SQLiteException) {
+                say("That couldn't be saved, so nothing was changed.")
+            }
+        }
+    }
+
+    fun select(vehicle: Vehicle) = act { settings.selectVehicle(vehicle.id) }
+    fun saveVehicle(vehicle: Vehicle, select: Boolean, then: () -> Unit) = act(then = then) {
+        garage.save(vehicle)
+        if (select) settings.selectVehicle(vehicle.id)
+    }
+    fun theme(choice: ThemeChoice) = act { settings.theme(choice) }
+    fun oilCheckEvery(days: Int) = act { settings.oilCheckEveryDays(days) }
+
+    fun saveEntry(full: FullEntry, part: uk.motormate.app.data.Part?, removed: List<Attachment>, then: () -> Unit) =
+        act(then = then) { garage.save(full, part, removed) }
+    fun deleteEntry(full: FullEntry, then: () -> Unit) = act("Deleted", then) { garage.delete(full) }
+
+    fun addPhoto(entryId: String, uri: Uri, added: (Attachment) -> Unit) = act { added(photos.add(entryId, uri)) }
+
+    fun exportTo(uri: Uri) = act("Export saved") {
+        withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException() }.let { backup.export(it) }
+    }
+
+    fun readImport(uri: Uri) = act {
+        pendingImport.value = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException() }.use { backup.load(it) }
+    }
+
+    fun localCopies(): List<File> = backup.localCopies()
+    fun readCopy(file: File) = act { pendingImport.value = withContext(Dispatchers.IO) { file.inputStream() }.use { backup.load(it) } }
+
+    fun deleteVehicle(vehicle: Vehicle) = act("Deleted") { garage.delete(vehicle) }
+
+    fun applyImport(replace: Boolean) {
+        val loaded = pendingImport.value ?: return
+        pendingImport.value = null
+        act("Import finished") { backup.apply(loaded, replace) }
+    }
+
+    fun chooseBackupFolder(uri: Uri) = act {
+        // Without this, access to the folder would end when the phone restarts.
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        settings.backupFolder(uri.toString())
+        say(backup.runAutomatic(force = true) ?: "Backed up")
+    }
+
+    fun backUpNow() = act { say(backup.runAutomatic(force = true) ?: "Backed up") }
+
+    fun importShifts(uri: Uri, car: CarView) = act {
+        val text = withContext(Dispatchers.IO) {
+            (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException()).use { it.readBytes().decodeToString() }
+        }
+        val found = WorkMateBackup.read(text, LocalDate.now())
+        val owned = car.entries.filter { it.entry.type == EntryType.PURCHASE }.minOfOrNull { it.entry.date }
+        val r = garage.importShifts(car.vehicle.id, found, owned)
+        val bits = listOfNotNull(
+            "${r.added} added", "${r.updated} updated",
+            if (r.outsideOwnership > 0) "${r.outsideOwnership} left out from before ${owned!!.uk()}, when you bought this car" else null,
+            if (r.noMiles > 0) "${r.noMiles} had no miles" else null,
+        )
+        say("Shifts: " + bits.joinToString(", ") + ".")
+    }
+
+    fun newCameraFile(): File = photos.cameraFile()
+}

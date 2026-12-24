@@ -1,0 +1,4 @@
+<!-- The only folder other apps can be handed files from: the camera writes its photos here. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>
