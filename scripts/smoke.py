@@ -108,7 +108,12 @@ adb("install", "-r", APK)
 adb("logcat", "-c")
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
 start()
-tap("Add a car")
+# A freshly started emulator is busy and can drop the first tap.
+for _ in range(5):
+    tap("Add a car")
+    time.sleep(4)
+    if any(n.get("text") == "Your car" for n in nodes()):
+        break
 find("Your car")
 hide_keyboard()
 adb("shell", "input", "keyevent", "BACK")
