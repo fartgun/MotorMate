@@ -1,0 +1,14 @@
+<!-- Tells the launcher how big the widget is and how often to ask for a fresh one: every six hours, on top of every change. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="140dp"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="130dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="21600000"
+    android:initialLayout="@layout/widget_home"
+    android:previewLayout="@layout/widget_home"
+    android:description="@string/widget_description"
+    android:widgetCategory="home_screen" />

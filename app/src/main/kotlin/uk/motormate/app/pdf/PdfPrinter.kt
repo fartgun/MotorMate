@@ -112,7 +112,7 @@ class PdfPrinter(private val context: Context, private val photo: (String) -> Fi
         doc.blocks.forEach { b ->
             when (b) {
                 is Doc.Heading -> lines(b.text, paint(15f * scale, condensed), before = 9f * scale, after = 3f, keep = true)
-                is Doc.Para -> lines(b.text, if (b.faded) paint(9.5f * scale, regular, FADED) else body, after = 4f * scale)
+                is Doc.Para -> lines(b.text, if (b.faded) paint(9.5f * scale, regular, FADED) else body, after = 4f * scale, keep = b.keepWithNext)
                 is Doc.Table -> table(b, out, body, paint(9f * scale, bold, FADED), scale)
                 is Doc.Bars -> {
                     val most = max(1, b.bars.maxOf { it.value })
@@ -129,10 +129,12 @@ class PdfPrinter(private val context: Context, private val photo: (String) -> Fi
                         }
                     }
                 }
-                is Doc.Pictures -> b.fileNames.chunked(3).forEach { row ->
-                    val w = (INNER - 16f) / 3
-                    out += Piece(w + 8f) { c ->
-                        row.forEachIndexed { i, name -> picture(c, photo(name), RectF(i * (w + 8f), 0f, i * (w + 8f) + w, w)) }
+                is Doc.Pictures -> b.fileNames.chunked(b.across).forEach { row ->
+                    val w = (INNER - 8f * (b.across - 1)) / b.across
+                    // Receipts are tall, so two to a row get more height to stay readable.
+                    val h = if (b.across < 3) w * 1.35f else w
+                    out += Piece(h + 8f) { c ->
+                        row.forEachIndexed { i, name -> picture(c, photo(name), RectF(i * (w + 8f), 0f, i * (w + 8f) + w, h)) }
                     }
                 }
             }
@@ -161,7 +163,7 @@ class PdfPrinter(private val context: Context, private val photo: (String) -> Fi
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 700) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1000) sample *= 2
         val image = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
         if (image == null) {
             c.drawRect(box, line(RULE, 1f))

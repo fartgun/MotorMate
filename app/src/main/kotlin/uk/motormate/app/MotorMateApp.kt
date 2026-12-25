@@ -8,6 +8,15 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import uk.motormate.app.data.Garage
+import uk.motormate.app.data.SettingsStore
+import uk.motormate.app.widget.HomeWidget
 import uk.motormate.core.EntryType
 import uk.motormate.app.work.DailyWorker
 import javax.inject.Inject
@@ -15,6 +24,8 @@ import javax.inject.Inject
 @HiltAndroidApp
 class MotorMateApp : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var garage: Garage
+    @Inject lateinit var settings: SettingsStore
 
     override val workManagerConfiguration get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -23,6 +34,10 @@ class MotorMateApp : Application(), Configuration.Provider {
         DailyWorker.createChannel(this)
         DailyWorker.schedule(this)
         addShortcuts()
+        // Redraws the home screen widget after every change, or when another car is chosen.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            settings.flow.map { it.lastChangeAt to it.vehicleId }.distinctUntilChanged().collect { HomeWidget.refresh(this@MotorMateApp, garage) }
+        }
     }
 
     /** The menu shown by holding down the app's icon, for logging without going through the home screen. */

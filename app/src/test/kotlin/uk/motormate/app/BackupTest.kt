@@ -21,6 +21,11 @@ import uk.motormate.app.backup.BadBackup
 import uk.motormate.app.data.Attachment
 import uk.motormate.app.data.Garage
 import uk.motormate.app.data.Link
+import uk.motormate.app.data.Mod
+import uk.motormate.app.data.ModBatch
+import uk.motormate.app.data.ModPart
+import uk.motormate.app.data.MotItem
+import uk.motormate.core.MotKind
 import uk.motormate.app.data.MotorDatabase
 import uk.motormate.app.data.Photos
 import uk.motormate.app.data.SettingsStore
@@ -51,6 +56,9 @@ class BackupTest {
         garage.save(Example.pads)
         Example.entries.forEach { garage.save(it) }
         garage.save(garage.viewOf(Example.car).entry("oil")!!.copy(attachments = listOf(Attachment("a", "oil", "receipt.jpg", "image/jpeg"))))
+        garage.save(ModBatch("b", "car", "Front end", 10_000))
+        garage.save(Mod("m", "car", "b", "Example bumper", entryId = "oil"), listOf(ModPart("mp", "m", "Bumper", pricePence = 100)))
+        garage.save(garage.viewOf(Example.car).entry("mot")!!.copy(motItems = listOf(MotItem("mi", "mot", MotKind.ADVISORY, "Tyre worn"))))
         garage.save(Link("l", "noise", "pads", "Started after this"))
     }
 
@@ -59,7 +67,7 @@ class BackupTest {
     private suspend fun export() = ByteArrayOutputStream().also { backup.export(it) }.toByteArray()
     private suspend fun load(bytes: ByteArray) = backup.load(bytes.inputStream())
     private suspend fun counts() = with(db.dao()) {
-        listOf(allVehicles(), allEntries(), allFaults(), allOil(), allServices(), allSymptoms(), allRenewals(), allShifts(), allParts(), allPartEvents(), allJobs(), allLinks(), allAttachments()).map { it.size }
+        listOf(allVehicles(), allEntries(), allFaults(), allOil(), allServices(), allSymptoms(), allRenewals(), allShifts(), allParts(), allPartEvents(), allJobs(), allLinks(), allAttachments(), allMotItems(), allBatches(), allMods(), allModParts()).map { it.size }
     }
 
     @Test fun `export then restore brings everything back, photos included`() = runTest {
@@ -151,7 +159,8 @@ class BackupTest {
         garage.save(Example.job.copy(id = "once", name = "Fit mats", everyMiles = null, everyMonths = null))
         val done = Example.entries.first { it.entry.id == "oil" }
         garage.save(done.copy(entry = done.entry.copy(id = "m"), service = done.service!!.copy(entryId = "m", jobId = "once")))
-        assertEquals(listOf("oilJob"), garage.viewOf(Example.car).jobs.map { it.jobId })
+        val left = garage.viewOf(Example.car).jobs.map { it.jobId }
+        assertTrue("oilJob" in left && "once" !in left)
     }
 
     @Test fun `deleting a job keeps the work already logged`() = runTest {

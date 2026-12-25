@@ -26,8 +26,10 @@ import uk.motormate.app.backup.Backup
 import uk.motormate.app.data.Garage
 import uk.motormate.app.data.MotorDatabase
 import uk.motormate.app.data.SentReminder
+import uk.motormate.app.data.SessionStore
 import uk.motormate.app.data.SettingsStore
 import uk.motormate.app.domain.Reminders
+import uk.motormate.app.widget.HomeWidget
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -46,10 +48,12 @@ class DailyWorker @AssistedInject constructor(
     private val db: MotorDatabase,
     private val settings: SettingsStore,
     private val backup: Backup,
+    private val sessions: SessionStore,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        garage.tidyFiles()
+        garage.tidyFiles(keep = sessions.flow.value?.photos.orEmpty().map { it.fileName }.toSet())
+        HomeWidget.refresh(context, garage)
         backup.runAutomatic()?.let { notify(context, "backup", context.getString(R.string.backup_failed), it) }
 
         // Without permission nothing would show, so leave the reminders unsent until there is.

@@ -14,15 +14,15 @@ import uk.motormate.core.uk
 data class Doc(val title: String, val subtitle: String, val blocks: List<Block>, val footer: String = "") {
     sealed interface Block
     data class Heading(val text: String) : Block
-    data class Para(val text: String, val faded: Boolean = false) : Block
+    data class Para(val text: String, val faded: Boolean = false, val keepWithNext: Boolean = false) : Block
 
     /** Columns share the width by [weights]. */
     data class Table(val weights: List<Int>, val header: List<String>, val rows: List<List<String>>) : Block
     data class Bars(val bars: List<Bar>) : Block
     data class Bar(val label: String, val value: Int, val text: String, val open: Boolean = false)
 
-    /** Photos by file name, printed side by side. */
-    data class Pictures(val fileNames: List<String>) : Block
+    /** Photos by file name, printed [across] to a row. */
+    data class Pictures(val fileNames: List<String>, val across: Int = 3) : Block
 }
 
 fun CarView.carLine(): String {

@@ -48,12 +48,13 @@ import uk.motormate.core.uk
 import java.util.Locale
 
 @Composable
-fun GarageScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> Unit) {
+fun GarageScreen(car: CarView, running: String?, go: (String) -> Unit, tabs: @Composable () -> Unit) {
     Page(
         car.vehicle.name,
         actions = { IconButton({ go(Routes.CARS) }, Modifier.size(TOUCH)) { Icon(painterResource(R.drawable.ic_garage), "Change car") } },
         bottom = { Column { QuickKeys(go); tabs() } },
     ) {
+        if (running != null) BigButton("Carry on: $running") { go(Routes.JOB_MODE) }
         if (car.vehicle.archived) Faded("Archived. ${car.vehicle.archivedReason}")
         val now = car.now
         if (now == null) {
@@ -112,6 +113,7 @@ private fun NextLine(number: Int, item: NextUp, go: (String) -> Unit) {
                     is NextUp.Target.OpenCase -> Routes.case(t.code)
                     NextUp.Target.OpenMoney -> Routes.MONEY
                     NextUp.Target.OpenMot -> Routes.MOT
+                    is NextUp.Target.OpenMod -> Routes.mod(t.id)
                     is NextUp.Target.OpenJob -> Routes.job(t.id)
                     NextUp.Target.LogOil -> Routes.add(EntryType.OIL)
                 },

@@ -2,6 +2,7 @@
     <string name="app_name">MotorMate</string>
     <string name="channel_reminders">Reminders</string>
     <string name="backup_failed">Backup didn\'t work</string>
+    <string name="widget_description">What\'s next, days to MOT, and quick logging</string>
     <color name="launcher_background">#14191B</color>
     <style name="Theme.MotorMate" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/launcher_background</item>

@@ -20,9 +20,10 @@ import kotlinx.coroutines.flow.Flow
         Vehicle::class, Entry::class, FaultDetail::class, OilDetail::class, FuelDetail::class, ServiceDetail::class,
         SymptomDetail::class, RenewalDetail::class, ShiftDetail::class, Part::class, PartEvent::class, Job::class,
         Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class, Cause::class, MotItem::class,
+        ModBatch::class, Mod::class, ModPart::class,
     ],
-    version = 4,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)],
 )
 @TypeConverters(Converters::class)
 abstract class MotorDatabase : RoomDatabase() {
@@ -48,6 +49,10 @@ interface MotorDao {
     fun links(vehicleId: String): Flow<List<Link>>
     @Query("SELECT * FROM code_meaning") fun codeNotes(): Flow<List<CodeNote>>
     @Query("SELECT * FROM cause WHERE vehicleId = :vehicleId ORDER BY createdAt") fun causes(vehicleId: String): Flow<List<Cause>>
+    @Query("SELECT * FROM mod_batch WHERE vehicleId = :vehicleId ORDER BY createdAt") fun batches(vehicleId: String): Flow<List<ModBatch>>
+    @Query("SELECT * FROM mod WHERE vehicleId = :vehicleId ORDER BY createdAt") fun mods(vehicleId: String): Flow<List<Mod>>
+    @Query("SELECT mod_part.* FROM mod_part JOIN mod ON mod.id = mod_part.modId WHERE mod.vehicleId = :vehicleId ORDER BY mod_part.rowid")
+    fun modParts(vehicleId: String): Flow<List<ModPart>>
     @Query("SELECT * FROM shift WHERE externalId = :externalId") suspend fun shiftByExternalId(externalId: String): ShiftDetail?
     @Query("SELECT COUNT(*) FROM service WHERE jobId = :jobId") suspend fun timesDone(jobId: String): Int
     @Query("SELECT * FROM entry WHERE id = :id") suspend fun entry(id: String): Entry?
@@ -71,6 +76,9 @@ interface MotorDao {
     @Upsert suspend fun save(vararg reminder: SentReminder)
     @Upsert suspend fun save(vararg cause: Cause)
     @Upsert suspend fun save(vararg item: MotItem)
+    @Upsert suspend fun save(vararg batch: ModBatch)
+    @Upsert suspend fun save(vararg mod: Mod)
+    @Upsert suspend fun save(vararg part: ModPart)
 
     @Query("DELETE FROM vehicle WHERE id = :id") suspend fun deleteVehicle(id: String)
     @Query("DELETE FROM entry WHERE id = :id") suspend fun deleteEntry(id: String)
@@ -81,6 +89,9 @@ interface MotorDao {
     @Query("DELETE FROM attachment WHERE id = :id") suspend fun deleteAttachment(id: String)
     @Query("DELETE FROM cause WHERE id = :id") suspend fun deleteCause(id: String)
     @Query("DELETE FROM mot_item WHERE entryId = :entryId AND id NOT IN (:keep)") suspend fun deleteMotItems(entryId: String, keep: List<String>)
+    @Query("DELETE FROM mod_batch WHERE id = :id") suspend fun deleteBatch(id: String)
+    @Query("DELETE FROM mod WHERE id = :id") suspend fun deleteMod(id: String)
+    @Query("DELETE FROM mod_part WHERE modId = :modId AND id NOT IN (:keep)") suspend fun deleteModParts(modId: String, keep: List<String>)
     @Query("DELETE FROM code_meaning") suspend fun deleteCodeNotes()
     @Query("DELETE FROM vehicle") suspend fun deleteAllVehicles()
 
@@ -106,4 +117,7 @@ interface MotorDao {
     @Query("SELECT * FROM code_meaning") suspend fun allCodeNotes(): List<CodeNote>
     @Query("SELECT * FROM cause") suspend fun allCauses(): List<Cause>
     @Query("SELECT * FROM mot_item") suspend fun allMotItems(): List<MotItem>
+    @Query("SELECT * FROM mod_batch") suspend fun allBatches(): List<ModBatch>
+    @Query("SELECT * FROM mod") suspend fun allMods(): List<Mod>
+    @Query("SELECT * FROM mod_part") suspend fun allModParts(): List<ModPart>
 }

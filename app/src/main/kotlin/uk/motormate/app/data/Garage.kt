@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import uk.motormate.app.domain.CarData
 import uk.motormate.app.domain.CarView
+import uk.motormate.app.domain.FinishForm
 import uk.motormate.core.EntryType
 import uk.motormate.core.MotTest
 import uk.motormate.core.MotText
@@ -49,7 +50,9 @@ class Garage @Inject constructor(
         val lists = combine(dao.entries(vehicle.id), dao.parts(vehicle.id), dao.jobs(vehicle.id), dao.specs(vehicle.id), dao.links(vehicle.id)) { e, p, j, s, l ->
             CarData(vehicle, e, p, j, s, l)
         }
-        return combine(lists, dao.codeNotes(), dao.causes(vehicle.id), settings.flow.map { it.oilCheckEveryDays }.distinctUntilChanged()) { data, notes, causes, days ->
+        val plans = combine(dao.batches(vehicle.id), dao.mods(vehicle.id), dao.modParts(vehicle.id)) { b, m, p -> Triple(b, m, p) }
+        val all = combine(lists, plans) { data, (b, m, p) -> data.copy(batches = b, mods = m, modParts = p) }
+        return combine(all, dao.codeNotes(), dao.causes(vehicle.id), settings.flow.map { it.oilCheckEveryDays }.distinctUntilChanged()) { data, notes, causes, days ->
             CarView(data.copy(codeNotes = notes, causes = causes), LocalDate.now(), days)
         }
     }
@@ -148,6 +151,26 @@ class Garage @Inject constructor(
         files.forEach { photos.file(it.fileName).delete() }
     }
 
+    suspend fun save(batch: ModBatch) = write { dao.save(batch) }
+    suspend fun deleteBatch(id: String) = write { dao.deleteBatch(id) }
+    suspend fun deleteMod(id: String) = write { dao.deleteMod(id) }
+
+    /** [before] is the note holding the before photos, when there are any new ones. */
+    suspend fun save(mod: Mod, parts: List<ModPart>, before: FullEntry? = null) = write {
+        before?.let { save(it) }
+        dao.save(mod)
+        dao.deleteModParts(mod.id, parts.map { it.id })
+        parts.forEach { dao.save(it) }
+    }
+
+    /** Everything a finished job changes, all or nothing: the timeline, the parts, the mods and the job's own steps. */
+    suspend fun finish(done: FinishForm.Result.Ready) = write {
+        done.job?.let { dao.save(it) }
+        done.entries.forEach { (e, part) -> save(e, part) }
+        done.links.forEach { dao.save(it) }
+        done.mods.forEach { dao.save(it) }
+    }
+
     suspend fun deleteJob(id: String) = write { dao.deleteJob(id) }
     suspend fun deleteSpec(id: String) = write { dao.deleteSpec(id) }
     suspend fun deleteCause(id: String) = write { dao.deleteCause(id) }
@@ -186,8 +209,8 @@ class Garage @Inject constructor(
     }
 
     /** Clears out photos and clips added to an entry that was then never saved. Anything recent might still be on a form. */
-    suspend fun tidyFiles(now: Long = System.currentTimeMillis()) {
-        val used = dao.allAttachments().map { it.fileName }.toSet()
+    suspend fun tidyFiles(now: Long = System.currentTimeMillis(), keep: Set<String> = emptySet()) {
+        val used = dao.allAttachments().map { it.fileName }.toSet() + keep
         photos.folder.listFiles().orEmpty().filter { it.name !in used && now - it.lastModified() > 2 * 24 * 60 * 60 * 1000L }.forEach { it.delete() }
     }
 

@@ -13,7 +13,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.Spec
 import uk.motormate.app.data.newId
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.motormate.app.domain.CarView
+import uk.motormate.app.domain.Session
 import uk.motormate.app.domain.summary
 import uk.motormate.core.CarSystem
 import uk.motormate.core.EntryType
@@ -22,10 +24,10 @@ import uk.motormate.core.parseUkDate
 import uk.motormate.core.pounds
 import uk.motormate.core.uk
 
-private enum class Shelf(val label: String) { JOBS("Jobs"), FAULTS("Faults"), OIL("Oil"), PARTS("Parts"), MOT("MOT"), SPECS("Specs") }
+private enum class Shelf(val label: String) { JOBS("Jobs"), FAULTS("Faults"), OIL("Oil"), PARTS("Parts"), MOT("MOT"), BUILD("Build"), SPECS("Specs") }
 
 @Composable
-fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> Unit) {
+fun WorkshopScreen(model: AppViewModel, car: CarView, go: (String) -> Unit, tabs: @Composable () -> Unit) {
     var shelf by rememberSaveable { mutableStateOf(Shelf.JOBS) }
     Page("Workshop", bottom = tabs) {
         Choice(Shelf.entries, shelf, { it.label }) { shelf = it }
@@ -66,6 +68,7 @@ fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> U
                 }
             }
             Shelf.MOT -> MotShelf(car, go)
+            Shelf.BUILD -> BuildShelf(model, car, go)
             Shelf.SPECS -> {
                 Faded("MotorMate never fills these in for you. Each one needs a source, and counts as unverified until you've confirmed it.")
                 Column {
@@ -94,6 +97,9 @@ fun JobScreen(model: AppViewModel, car: CarView, id: String?, go: (String) -> Un
     var dueOn by rememberSaveable { mutableStateOf(old?.dueOn?.uk().orEmpty()) }
     var dueMiles by rememberSaveable { mutableStateOf(old?.dueMiles?.toString().orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(old?.notes.orEmpty()) }
+    var tools by rememberSaveable { mutableStateOf(old?.tools.orEmpty()) }
+    var steps by rememberSaveable { mutableStateOf(old?.steps.orEmpty()) }
+    val running by model.session.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
 
@@ -117,7 +123,7 @@ fun JobScreen(model: AppViewModel, car: CarView, id: String?, go: (String) -> Un
         val job = (old ?: Job(newId(), car.vehicle.id, "", system, createdAt = System.currentTimeMillis())).copy(
             name = name.trim(), system = system, everyMiles = m.takeIf { repeats }, everyMonths = mo.takeIf { repeats },
             workMilePercent = if (repeats) pc!! else 100, ruleSource = source.trim(),
-            dueOn = d.takeIf { !repeats }, dueMiles = dm.takeIf { !repeats }, notes = notes.trim(),
+            dueOn = d.takeIf { !repeats }, dueMiles = dm.takeIf { !repeats }, notes = notes.trim(), tools = tools.trim(), steps = steps.trim(),
         )
         model.act(then = back) { model.garage.save(job) }
     }
@@ -127,7 +133,11 @@ fun JobScreen(model: AppViewModel, car: CarView, id: String?, go: (String) -> Un
             Text(old.name, style = MaterialTheme.typography.headlineMedium)
             car.jobs.firstOrNull { it.jobId == old.id }?.let { Text(it.due.reason) }
             Faded("${car.ruleOf(old).describe()}." + if (old.ruleSource.isNotBlank()) " Source: ${old.ruleSource}." else "")
-            if (!old.finished) BigButton("I've done this") { go(Routes.add(EntryType.SERVICE, job = old.id)) }
+            if (!old.finished) {
+                BigButton("I've done this") { go(Routes.add(EntryType.SERVICE, job = old.id)) }
+                if (running == null) QuietButton("Start job mode") { model.start(Session.of(old, System.currentTimeMillis())); go(Routes.JOB_MODE) }
+                else QuietButton("Carry on: ${running!!.title}") { go(Routes.JOB_MODE) }
+            }
             car.lastDone(old)?.let { e -> LineItem("Last done ${e.dateText()}", car.milesFor(e)?.text(), { go(Routes.entry(e.entry.id)) }) }
             if (old.finished) QuietButton("Put it back on the list") { model.act(then = back) { model.garage.save(old.copy(finished = false)) } }
             Heading("Change it")
@@ -147,6 +157,8 @@ fun JobScreen(model: AppViewModel, car: CarView, id: String?, go: (String) -> Un
             DateInput("Do it by (optional)", dueOn, null) { dueOn = it }
             Input("Or by this mileage (optional)", dueMiles, { dueMiles = it }, keyboard = KeyboardType.Number, suffix = "miles")
         }
+        Input("Tools for job mode", tools, { tools = it }, lines = 2, hint = "One per line.")
+        Input("Steps for job mode", steps, { steps = it }, lines = 2, hint = "One per line. You can add more while you work.")
         Input("Notes", notes, { notes = it }, lines = 2)
         error?.let { Warning(it) }
         BigButton("Save") { save() }

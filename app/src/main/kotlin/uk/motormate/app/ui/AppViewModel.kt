@@ -30,6 +30,9 @@ import uk.motormate.app.data.Garage
 import uk.motormate.app.data.Photos
 import uk.motormate.app.data.Settings
 import uk.motormate.app.data.SettingsStore
+import uk.motormate.app.data.SessionStore
+import uk.motormate.app.domain.Session
+import uk.motormate.app.domain.FinishForm
 import uk.motormate.app.data.ThemeChoice
 import uk.motormate.app.data.Vehicle
 import uk.motormate.app.data.textIn
@@ -60,6 +63,7 @@ class AppViewModel @Inject constructor(
     val photos: Photos,
     private val settings: SettingsStore,
     private val backup: Backup,
+    private val sessions: SessionStore,
 ) : ViewModel() {
     val state: StateFlow<UiState> = combine(garage.current, garage.vehicles, settings.flow) { car, all, s -> UiState.Ready(car, all, s) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
@@ -153,6 +157,21 @@ class AppViewModel @Inject constructor(
     fun readPump(entryId: String, uri: Uri, done: (Attachment, PumpReading) -> Unit) = act {
         val photo = photos.add(entryId, uri)
         done(photo, PumpText.read(textIn(photos.file(photo.fileName))))
+    }
+
+    val session: StateFlow<Session?> = sessions.flow
+
+    /** Changes the job in progress and saves it straight away. */
+    fun session(change: (Session) -> Session?) = act { sessions.flow.value?.let { sessions.save(change(it)) } }
+    fun start(session: Session) = act { sessions.save(session) }
+    fun stepPhoto(stepId: String, uri: Uri) = act {
+        val s = sessions.flow.value ?: return@act
+        val photo = photos.add(s.id, uri)
+        sessions.flow.value?.let { now -> sessions.save(now.change(stepId) { it.copy(photos = it.photos + photo) }) }
+    }
+    fun finish(done: FinishForm.Result.Ready, then: () -> Unit) = act("Written to the timeline", then) {
+        garage.finish(done)
+        sessions.save(null)
     }
 
     /** The price file last picked. It's public data that goes stale, so it stays out of backups. */

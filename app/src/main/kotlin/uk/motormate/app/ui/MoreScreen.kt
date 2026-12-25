@@ -57,6 +57,8 @@ fun MoreScreen(model: AppViewModel, car: CarView, settings: Settings, go: (Strin
     Page("More", bottom = tabs) {
         LineItem("Cars", "Switch, add, edit or archive", { go(Routes.CARS) })
         Rule()
+        LineItem("History pack", "The car's history as a PDF, for selling it", { go(Routes.HISTORY) })
+        Rule()
 
         Heading("Reminders")
         if (allowed) Faded("On. MotorMate checks once a day and tells you about jobs, renewals and overdue oil checks.")

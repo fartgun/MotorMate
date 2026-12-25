@@ -56,7 +56,7 @@ class ScreensTest {
     private val settings = SettingsStore(context)
     private val garage = Garage(db, settings, photos)
     private val backup = Backup(context, db, photos, settings)
-    private val model by lazy { AppViewModel(context, garage, photos, settings, backup) }
+    private val model by lazy { AppViewModel(context, garage, photos, settings, backup, uk.motormate.app.data.SessionStore(context)) }
 
     private fun start(theme: ThemeChoice = ThemeChoice.DARK) {
         ui.setContent {
@@ -312,6 +312,105 @@ class ScreensTest {
         waitFor("That saves")
         shot("prices")
         ui.onAllNodesWithText("Example Superstore").onFirst().assertExists()
+    }
+
+    @Test fun `job mode walks through a job and writes it all down`() {
+        example()
+        runBlocking { garage.save(Example.job.copy(tools = "17 mm socket", steps = "Drain the oil\nChange the filter\nFill it up")) }
+        start()
+        ui.onNodeWithText("Workshop").performClick()
+        ui.onNodeWithText("Oil and filter change").performClick()
+        shot("job-steps")
+        ui.onNodeWithText("Start job mode").performScrollTo().performClick()
+        waitFor("Step 1 of 3")
+        ui.onNode(hasSetTextAction() and hasText("Notes, such as", substring = true)).performTextInput("Washer on the tray")
+        ui.onNodeWithText("Done").performClick()
+        waitFor("Step 2 of 3")
+        shot("job-mode")
+        ui.onNodeWithText("Done").performClick()
+        waitFor("Step 3 of 3")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Garage").performClick()
+        ui.onNodeWithText("Carry on: Oil and filter change").performClick()
+        waitFor("Step 3 of 3")
+        ui.onNodeWithText("Done").performClick()
+        waitFor("Every step is ticked.")
+        ui.onNodeWithText("Finish the job").performScrollTo().performClick()
+        waitFor("Finish: Oil")
+        ui.onNode(hasSetTextAction() and hasText("Odometer")).performTextInput("65000")
+        ui.onNodeWithText("Add a part").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction() and hasText("Part")).performScrollTo().performTextInput("Oil filter")
+        ui.onNode(hasSetTextAction() and hasText("Price")).performScrollTo().performTextInput("6.50")
+        shot("job-finish")
+        ui.onNodeWithText("Write it to the timeline").performScrollTo().performClick()
+        waitFor("Joined to")
+        shot("job-written")
+        val v = runBlocking { garage.viewOf(Example.car) }
+        val e = v.entries.first { it.service?.jobId == "oilJob" }
+        assertEquals(65_000, e.entry.odometer)
+        assertTrue(e.service!!.oilChange)
+        assertTrue(e.entry.notes, e.entry.notes.contains("Drain the oil: Washer on the tray"))
+        assertTrue(v.data.parts.any { it.name == "Oil filter" && it.pricePence == 650 })
+        assertEquals(null, model.session.value)
+        assertTrue(v.jobs.single { it.jobId == "oilJob" }.due.reason, v.jobs.single { it.jobId == "oilJob" }.due.milesLeft!! > 5_800)
+    }
+
+    @Test fun `the build planner groups shared work and chases the insurer`() {
+        example()
+        runBlocking {
+            garage.save(uk.motormate.app.data.ModBatch("front", "car", "Front end", 30_000))
+            garage.save(
+                uk.motormate.app.data.Mod("bumper", "car", "front", "Example bumper", uk.motormate.core.ModStatus.ORDERED, comesOff = "Front bumper"),
+                listOf(uk.motormate.app.data.ModPart("p1", "bumper", "Bumper", "https://example.com", 18_000, true)),
+            )
+            garage.save(uk.motormate.app.data.Mod("lights", "car", "front", "Example headlights", comesOff = "front bumper\nHeadlights"), listOf(uk.motormate.app.data.ModPart("p2", "lights", "Pair", pricePence = 15_000)))
+        }
+        start()
+        ui.onNodeWithText("Workshop").performClick()
+        ui.onNodeWithText("Build").performClick()
+        waitFor("over the £300.00 budget")
+        shot("build")
+        ui.onNodeWithText("Example headlights").performScrollTo().performClick()
+        waitFor("What has to come off")
+        shot("mod")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Start them together").performScrollTo().performClick()
+        waitFor("Step 1 of 6")
+        shot("job-mode-mods")
+        ui.onNodeWithText("Finish the job").performScrollTo().performClick()
+        waitFor("isn't ticked", "aren't ticked")
+        ui.onNodeWithText("Write it to the timeline").performScrollTo().performClick()
+        waitFor("Joined to")
+        val v = runBlocking { garage.viewOf(Example.car) }
+        assertEquals(2, v.untoldMods.size)
+        assertEquals(listOf(15_000, 18_000), v.data.mods.map { v.entry(it.entryId!!)!!.entry.costPence!! }.sorted())
+        assertTrue(v.nextUp.any { it.title == "Tell your insurer: Example bumper" })
+        assertTrue(v.sharedWork.isEmpty())
+    }
+
+    @Test fun `the history pack screen draws`() {
+        example()
+        start()
+        ui.onNodeWithText("More").performClick()
+        ui.onNodeWithText("History pack").performClick()
+        waitFor("What goes in")
+        shot("history")
+    }
+
+    @Test fun `the widget draws`() {
+        val text = uk.motormate.app.widget.WidgetText.of(Example.view())
+        assertEquals("Check the oil", text.next)
+        assertEquals("MOT: 20 days", text.mot)
+        val view = uk.motormate.app.widget.HomeWidget.draw(context, text).apply(context, android.widget.FrameLayout(context))
+        val w = 640
+        val h = 380
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, w, h)
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(b))
+        File("build/screens").mkdirs()
+        File("build/screens/widget.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Runs only where a real seed file exists, which is never on GitHub. */

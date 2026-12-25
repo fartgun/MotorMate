@@ -6,6 +6,9 @@ import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.Link
+import uk.motormate.app.data.Mod
+import uk.motormate.app.data.ModBatch
+import uk.motormate.app.data.ModPart
 import uk.motormate.app.data.MotItem
 import uk.motormate.app.data.Part
 import uk.motormate.app.data.Spec
@@ -32,7 +35,10 @@ import uk.motormate.core.Intervals
 import uk.motormate.core.JobDue
 import uk.motormate.core.KnownCauses
 import uk.motormate.core.LastDone
+import uk.motormate.core.BuildPlan
+import uk.motormate.core.ModStatus
 import uk.motormate.core.Moment
+import uk.motormate.core.SharedWork
 import uk.motormate.core.MotText
 import uk.motormate.core.OilAction
 import uk.motormate.core.OilPoint
@@ -64,6 +70,9 @@ data class CarData(
     val links: List<Link> = emptyList(),
     val codeNotes: List<CodeNote> = emptyList(),
     val causes: List<Cause> = emptyList(),
+    val batches: List<ModBatch> = emptyList(),
+    val mods: List<Mod> = emptyList(),
+    val modParts: List<ModPart> = emptyList(),
 )
 
 /** A mileage to show: typed, or an estimate that must be displayed as one. */
@@ -83,6 +92,7 @@ data class NextUp(val title: String, val reason: String, val urgency: Double, va
         data class OpenCase(val code: String) : Target
         data object OpenMoney : Target
         data object OpenMot : Target
+        data class OpenMod(val id: String) : Target
         data object LogOil : Target
     }
 }
@@ -184,6 +194,16 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
     val motFindings: List<MotStory> = mots.flatMap { m -> m.motItems.map { it to m.entry } }.groupBy { MotText.key(it.first.text) }.values.map { said ->
         MotStory(said.first().first, said.map { it.second.date }.distinct(), said.any { it.second.id == mots.first().entry.id }, said.firstNotNullOfOrNull { data.jobs.firstOrNull { j -> j.id == it.first.jobId } })
     }
+
+    fun mod(id: String?): Mod? = data.mods.firstOrNull { it.id == id }
+    fun partsOf(mod: Mod): List<ModPart> = data.modParts.filter { it.modId == mod.id }
+    fun priceOf(mod: Mod): Int = partsOf(mod).sumOf { it.pricePence ?: 0 }
+
+    /** Mods still to do that need the same things taken off. */
+    val sharedWork: List<SharedWork> = BuildPlan.shared(data.mods.filter { it.status != ModStatus.FITTED }.map(Mod::planned))
+
+    /** Fitted, but the insurer hasn't been told. */
+    val untoldMods: List<Mod> = data.mods.filter { it.status == ModStatus.FITTED && it.insurerToldOn == null }
 
     /** Miles driven for work in the last [days], from imported or typed shifts. */
     fun workMiles(days: Long): Int = entries.filter { it.shift != null && it.entry.date > today.minusDays(days) }.sumOf { it.shift!!.milesTenths } / 10
@@ -329,6 +349,7 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
             val target = if (it.type == EntryType.MOT) NextUp.Target.OpenMot else NextUp.Target.OpenEntry(it.entryId)
             out += NextUp("Renew ${it.type.inSentence}", reason, if (it.daysLeft < 0) 40.0 else 2.0 - it.daysLeft / 40.0, target)
         }
+        untoldMods.forEach { out += NextUp("Tell your insurer: ${it.name}", "It's fitted, and not telling them can make the policy invalid", 3.0, NextUp.Target.OpenMod(it.id)) }
         jobs.filter { it.due.state != Due.State.OK }.forEach {
             out += NextUp(it.name, it.due.reason, it.due.urgency, NextUp.Target.OpenJob(it.jobId))
         }
@@ -382,6 +403,7 @@ object Reminders {
             val last = view.job(j.jobId)?.let(view::lastDone)?.entry?.date
             out += Reminder("job:${j.jobId}:$last:${j.due.state}", "$car: ${j.name}", j.due.reason)
         }
+        view.untoldMods.forEach { out += Reminder("insurer:${it.id}", "$car: tell your insurer", "${it.name} is fitted. Not telling them about a modification can make the policy invalid.") }
         val lastOil = view.moments.filter { it.isOilChange || it.oilAction != null }.maxWithOrNull(STORY_ORDER)?.date
         if (lastOil != null) {
             val days = ChronoUnit.DAYS.between(lastOil, view.today)

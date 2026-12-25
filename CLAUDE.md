@@ -5,7 +5,7 @@ The guiding rule: **a feature that only stores data and never joins it to anythi
 
 ## State
 
-Phases 1 to 4 are built. Next is phase 5. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
+Phases 1 to 5 are built. Next is phase 6, which needs the owner's go-ahead. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
 
 | Phase | Contents |
 |---|---|
@@ -24,6 +24,7 @@ Phases 1 to 4 are built. Next is phase 5. Build one phase at a time. Ask the own
 - `app/domain`: `CarView` joins one car's data up. `EntryForm` validates typing. Both plain Kotlin.
 - `app/pdf`: draws a `Doc` (plain description of a page, in `app/domain`) onto A4.
 - `app/backup`, `app/work`: export, import, automatic backup, the daily reminder check.
+- `app/widget`: the home screen widget, drawn by the launcher from a plain layout file (RemoteViews, not Compose).
 - `app/ui`: Compose screens. `Parts.kt` has the shared pieces, `Theme.kt` the colours.
 - `seed/`: gitignored real data. `scripts/smoke.py`: drives the release build on an emulator in CI.
 
@@ -47,6 +48,10 @@ Phases 1 to 4 are built. Next is phase 5. Build one phase at a time. Ask the own
   which goes by labels and shows what it found before saving. Only the latest test's findings become jobs; the same words again reuse the job.
 - Fuel prices come from the Fuel Finder CSV the owner downloads. No backend and no keys. The file isn't backed up. Drive distance is a straight
   line plus 30%, and the screen says so.
+- A job in progress (`Session`) lives in a file, not the database, one at a time. Finishing it writes every entry through `EntryForm`, so it
+  gets the same checks as typing, in one transaction. Steps added along the way are kept on the job.
+- Mods are grouped when they share something that has to come off. Before photos sit on a timeline note, after photos on the fitting entry.
+- The history pack leaves the VIN and oil checks out unless chosen, and its footer says the owner chose the contents.
 - Published causes (`KnownCauses`) are only saved once the owner touches one. The app reports facts and never says a fix worked.
 - Every status shows its reason. No evidence means "not known", never "fine". No scores or percentages.
 - Code meanings go in `FaultCodes.CHECKED` only with a source someone has read. Never invent specs, intervals or torques.

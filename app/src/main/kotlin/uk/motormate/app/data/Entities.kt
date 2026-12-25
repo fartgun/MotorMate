@@ -1,5 +1,6 @@
 package uk.motormate.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -18,6 +19,7 @@ import uk.motormate.core.DangerSign
 import uk.motormate.core.Effort
 import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
+import uk.motormate.core.ModStatus
 import uk.motormate.core.MotKind
 import uk.motormate.core.OilAction
 import uk.motormate.core.SymptomWhen
@@ -227,6 +229,9 @@ data class Job(
     val notes: String = "",
     val finished: Boolean = false,
     val createdAt: Long = 0,
+    /** One per line, for job mode. */
+    @ColumnInfo(defaultValue = "") val tools: String = "",
+    @ColumnInfo(defaultValue = "") val steps: String = "",
 )
 
 @Serializable
@@ -312,6 +317,59 @@ data class MotItem(
     val kind: MotKind,
     val text: String,
     val jobId: String? = null,
+)
+
+/** Mods meant to be done around the same time, sharing a budget. */
+@Serializable
+@Entity(
+    tableName = "mod_batch",
+    foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("vehicleId")],
+)
+data class ModBatch(@PrimaryKey val id: String, val vehicleId: String, val name: String, val budgetPence: Int? = null, val createdAt: Long = 0)
+
+@Serializable
+@Entity(
+    tableName = "mod",
+    foreignKeys = [
+        ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(ModBatch::class, ["id"], ["batchId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(Entry::class, ["id"], ["entryId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(Entry::class, ["id"], ["beforeEntryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("vehicleId"), Index("batchId"), Index("entryId"), Index("beforeEntryId")],
+)
+data class Mod(
+    @PrimaryKey val id: String,
+    val vehicleId: String,
+    val batchId: String? = null,
+    val name: String,
+    val status: ModStatus = ModStatus.IDEA,
+    /** What has to come off to fit it, one per line. Mods that share any of these get grouped. */
+    val comesOff: String = "",
+    val tools: String = "",
+    val notes: String = "",
+    val insurerToldOn: Day? = null,
+    /** The timeline entry made when it was fitted. After photos live there. */
+    val entryId: String? = null,
+    /** The timeline note holding the before photos. */
+    val beforeEntryId: String? = null,
+    val createdAt: Long = 0,
+)
+
+@Serializable
+@Entity(
+    tableName = "mod_part",
+    foreignKeys = [ForeignKey(Mod::class, ["id"], ["modId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("modId")],
+)
+data class ModPart(
+    @PrimaryKey val id: String,
+    val modId: String,
+    val name: String,
+    val link: String = "",
+    val pricePence: Int? = null,
+    val bought: Boolean = false,
 )
 
 /** The owner's own wording for a code, used when the app has no checked meaning. */

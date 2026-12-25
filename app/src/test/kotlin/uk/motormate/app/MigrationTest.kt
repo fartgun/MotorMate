@@ -68,4 +68,29 @@ class MigrationTest {
         assertEquals(0, db.dao().allMotItems().size)
         db.close()
     }
+
+    @Test fun `history from versions 3 and 4 opens in today's version`() = runTest {
+        listOf(3, 4).forEach { version ->
+            helper.createDatabase("v$version.db", version).use {
+                it.execSQL(
+                    "INSERT INTO vehicle (id,name,make,model,engine,fuel,gearbox,registration,vin,archived,archivedReason,createdAt,valuePence,valueOn) " +
+                        "VALUES ('car','Example','','','','','','','',0,'',1,90000,'2026-01-01')",
+                )
+                it.execSQL(
+                    "INSERT INTO entry (id,vehicleId,type,date,dateApprox,odometer,odometerSuspect,title,costPence,notes,createdAt,updatedAt) " +
+                        "VALUES ('m','car','MOT','2026-01-02',0,60000,0,'',4000,'kept',1,1)",
+                )
+                it.execSQL(
+                    "INSERT INTO job (id,vehicleId,name,system,workMilePercent,ruleSource,notes,finished,createdAt) VALUES ('j','car','Oil change','OIL',100,'','',0,1)",
+                )
+                if (version == 4) it.execSQL("INSERT INTO mot_item (id,entryId,kind,text,jobId) VALUES ('i','m','ADVISORY','Tyre worn','j')")
+            }
+            val db = Room.databaseBuilder(context, MotorDatabase::class.java, "v$version.db").allowMainThreadQueries().build()
+            assertEquals(90_000, db.dao().allVehicles().single().valuePence)
+            assertEquals("" to "", db.dao().allJobs().single().let { it.tools to it.steps })
+            assertEquals(if (version == 4) 1 else 0, db.dao().allMotItems().size)
+            assertEquals(0, db.dao().allMods().size)
+            db.close()
+        }
+    }
 }

@@ -19,6 +19,9 @@ import uk.motormate.app.data.FaultDetail
 import uk.motormate.app.data.FuelDetail
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.Link
+import uk.motormate.app.data.Mod
+import uk.motormate.app.data.ModBatch
+import uk.motormate.app.data.ModPart
 import uk.motormate.app.data.MotItem
 import uk.motormate.app.data.MotorDatabase
 import uk.motormate.app.data.OilDetail
@@ -67,11 +70,14 @@ data class Snapshot(
     val codeNotes: List<CodeNote> = emptyList(),
     val causes: List<Cause> = emptyList(),
     val motItems: List<MotItem> = emptyList(),
+    val batches: List<ModBatch> = emptyList(),
+    val mods: List<Mod> = emptyList(),
+    val modParts: List<ModPart> = emptyList(),
 ) {
     companion object {
         const val APP = "MotorMate"
         /** Raised with every new table or column, so that an older app refuses the file instead of quietly dropping things. */
-        const val VERSION = 4
+        const val VERSION = 5
     }
 }
 
@@ -189,6 +195,9 @@ class Backup @Inject constructor(
                     dao.save(*s.codeNotes.toTypedArray())
                     dao.save(*s.causes.map { if (it.evidenceEntryId in clash) it.copy(evidenceEntryId = null) else it }.toTypedArray())
                     dao.save(*s.motItems.toTypedArray())
+                    dao.save(*s.batches.toTypedArray())
+                    dao.save(*s.mods.toTypedArray())
+                    dao.save(*s.modParts.toTypedArray())
                 }
             } catch (_: android.database.sqlite.SQLiteException) {
                 throw BadBackup("The file doesn't fit together properly, so nothing was changed.")
@@ -258,6 +267,7 @@ class Backup @Inject constructor(
             Snapshot.APP, Snapshot.VERSION, Instant.now().toString(),
             d.allVehicles(), d.allJobs(), d.allParts(), d.allEntries(), d.allFaults(), d.allOil(), d.allFuel(), d.allServices(),
             d.allSymptoms(), d.allRenewals(), d.allShifts(), d.allPartEvents(), d.allSpecs(), d.allLinks(), d.allAttachments(), d.allCodeNotes(), d.allCauses(), d.allMotItems(),
+            d.allBatches(), d.allMods(), d.allModParts(),
         )
     }
 

@@ -24,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.motormate.app.R
 import uk.motormate.app.domain.CarView
 import uk.motormate.core.EntryType
@@ -48,6 +49,11 @@ object Routes {
     const val MOT_PASTE = "motPaste"
     const val DRIVEWAY = "driveway"
     const val PRICES = "prices"
+    const val JOB_MODE = "jobMode"
+    const val FINISH = "finish"
+    const val HISTORY = "history"
+    fun mod(id: String? = null) = "mod?id=${id.orEmpty()}"
+    fun batch(id: String? = null) = "batch?id=${id.orEmpty()}"
     fun job(id: String? = null) = "job?id=${id.orEmpty()}"
     fun part(id: String) = "part/$id"
     fun spec(id: String? = null) = "spec?id=${id.orEmpty()}"
@@ -90,9 +96,9 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
     val back: () -> Unit = { nav.popBackStack() }
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     NavHost(nav, Routes.GARAGE) {
-        composable(Routes.GARAGE) { GarageScreen(car, go) { TabBar(nav) } }
+        composable(Routes.GARAGE) { val now by model.session.collectAsStateWithLifecycle(); GarageScreen(car, now?.title, go) { TabBar(nav) } }
         composable(Routes.TIMELINE) { TimelineScreen(car, go) { TabBar(nav) } }
-        composable(Routes.WORKSHOP) { WorkshopScreen(car, go) { TabBar(nav) } }
+        composable(Routes.WORKSHOP) { WorkshopScreen(model, car, go) { TabBar(nav) } }
         composable(Routes.MORE) { MoreScreen(model, car, state.settings, go) { TabBar(nav) } }
         composable(Routes.CARS) { CarsScreen(model, state.vehicles, car.vehicle, go, back) }
         withArgs("entry/{id}") { EntryScreen(model, car, it("id")!!, go, back) }
@@ -110,6 +116,13 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
         composable(Routes.MOT) { Page("MOT, tax and insurance", back) { MotShelf(car, go) } }
         composable(Routes.MOT_PASTE) { MotPasteScreen(model, car, back) }
         composable(Routes.DRIVEWAY) { DrivewayScreen(model, car, back) }
+        composable(Routes.JOB_MODE) { JobModeScreen(model, car, go, back) }
+        composable(Routes.FINISH) {
+            FinishScreen(model, car, done = { id -> nav.navigate(Routes.entry(id)) { popUpTo(Routes.JOB_MODE) { inclusive = true } } }, back)
+        }
+        composable(Routes.HISTORY) { HistoryScreen(model, car, back) }
+        withArgs("mod?id={id}") { ModScreen(model, car, it("id"), go, back) }
+        withArgs("batch?id={id}") { BatchScreen(model, car, it("id"), back) }
         composable(Routes.PRICES) { PricesScreen(model, car, back) }
         withArgs("job?id={id}") { JobScreen(model, car, it("id"), go, back) }
         withArgs("part/{id}") { PartScreen(model, car, it("id")!!, go, back) }

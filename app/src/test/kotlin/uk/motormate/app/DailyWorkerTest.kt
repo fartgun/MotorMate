@@ -47,7 +47,7 @@ class DailyWorkerTest {
     private suspend fun run() {
         val factory = object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
-                DailyWorker(appContext, workerParameters, garage, db, settings, backup)
+                DailyWorker(appContext, workerParameters, garage, db, settings, backup, uk.motormate.app.data.SessionStore(context))
         }
         val result = TestListenableWorkerBuilder<DailyWorker>(context).setWorkerFactory(factory).build().doWork()
         assertEquals(ListenableWorker.Result.success(), result)

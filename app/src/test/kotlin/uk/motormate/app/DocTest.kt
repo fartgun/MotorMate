@@ -10,6 +10,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uk.motormate.app.domain.Doc
+import uk.motormate.app.domain.PackChoice
+import uk.motormate.app.domain.PackSection
+import uk.motormate.app.domain.historyPack
 import uk.motormate.app.domain.mechanicSummary
 import uk.motormate.app.pdf.PdfPrinter
 import java.io.File
@@ -37,6 +40,18 @@ class DocTest {
         val pages = printer.preview(doc, onePage = true)
         save("pdf-garage", pages)
         assertEquals(1, pages.size)
+    }
+
+    @Test fun `the history pack shows only what was chosen`() {
+        val car = uk.motormate.app.domain.CarView(Example.data().copy(vehicle = Example.car.copy(registration = "AB12 CDE", vin = "EXAMPLEVIN")), Example.today)
+        val usual = car.historyPack(PackChoice())
+        val words = usual.toString()
+        assertTrue(words.contains("Front brake pads fitted") && words.contains("£35.00") && words.contains("AB12 CDE"))
+        assertTrue(!words.contains("EXAMPLEVIN") && !words.contains("Dipstick"))
+        val bare = car.historyPack(PackChoice(setOf(PackSection.WORK))).toString()
+        assertTrue(!bare.contains("£") && !bare.contains("AB12") && !bare.contains("P0016") && !bare.contains("MOT"))
+        assertTrue(car.historyPack(PackChoice(emptySet())).toString().contains("Nothing chosen"))
+        save("pdf-history", printer.preview(usual))
     }
 
     @Test fun `long documents run onto more pages, and a one-page one never does`() {

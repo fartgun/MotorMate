@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher draws this, so it can only use Android's basic views and the phone's own fonts. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <LinearLayout
+        android:id="@+id/widget_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <TextView android:id="@+id/widget_car" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#A9B3B0" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_mot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#F3A73B" android:textSize="13sp" android:maxLines="1" />
+        </LinearLayout>
+            <TextView android:id="@+id/widget_next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#EDE7D8" android:textSize="20sp" android:fontFamily="sans-serif-condensed-medium" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_why" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#A9B3B0" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_miles" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#A9B3B0" android:textSize="13sp" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="6dp" android:orientation="horizontal" android:baselineAligned="false">
+        <LinearLayout
+            android:id="@+id/widget_odometer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/widget_button"
+            android:contentDescription="Log miles"
+            android:gravity="center"
+            android:orientation="vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_odometer" android:tint="#F3A73B" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Miles" android:textColor="#EDE7D8" android:textSize="13sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/widget_code"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/widget_button"
+            android:contentDescription="Log code"
+            android:gravity="center"
+            android:orientation="vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_code" android:tint="#F3A73B" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Code" android:textColor="#EDE7D8" android:textSize="13sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/widget_oil"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/widget_button"
+            android:contentDescription="Log oil"
+            android:gravity="center"
+            android:orientation="vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_oil" android:tint="#F3A73B" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Oil" android:textColor="#EDE7D8" android:textSize="13sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/widget_fuel"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/widget_button"
+            android:contentDescription="Log fuel"
+            android:gravity="center"
+            android:orientation="vertical">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_fuel" android:tint="#F3A73B" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fuel" android:textColor="#EDE7D8" android:textSize="13sp" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
