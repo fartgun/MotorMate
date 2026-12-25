@@ -48,6 +48,7 @@ Phases 1 to 5 are built. Next is phase 6, which needs the owner's go-ahead. Buil
   which goes by labels and shows what it found before saving. Only the latest test's findings become jobs; the same words again reuse the job.
 - Fuel prices come from the Fuel Finder CSV the owner downloads. No backend and no keys. The file isn't backed up. Drive distance is a straight
   line plus 30%, and the screen says so.
+- The keep rules for ML Kit in `proguard-rules.pro` are needed: without them the release build crashes when it reads a photo. Unit tests can't see this, only `smoke.py`.
 - A job in progress (`Session`) lives in a file, not the database, one at a time. Finishing it writes every entry through `EntryForm`, so it
   gets the same checks as typing, in one transaction. Steps added along the way are kept on the job.
 - Mods are grouped when they share something that has to come off. Before photos sit on a timeline note, after photos on the fitting entry.

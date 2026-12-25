@@ -118,7 +118,8 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
         composable(Routes.DRIVEWAY) { DrivewayScreen(model, car, back) }
         composable(Routes.JOB_MODE) { JobModeScreen(model, car, go, back) }
         composable(Routes.FINISH) {
-            FinishScreen(model, car, done = { id -> nav.navigate(Routes.entry(id)) { popUpTo(Routes.JOB_MODE) { inclusive = true } } }, back)
+            // Any job or mod page underneath was filled in before the work was done. Going back to it and saving would undo the result.
+            FinishScreen(model, car, done = { id -> nav.navigate(Routes.entry(id)) { popUpTo(Routes.GARAGE) } }, back)
         }
         composable(Routes.HISTORY) { HistoryScreen(model, car, back) }
         withArgs("mod?id={id}") { ModScreen(model, car, it("id"), go, back) }
