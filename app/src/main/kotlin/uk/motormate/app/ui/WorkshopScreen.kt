@@ -162,6 +162,9 @@ fun JobScreen(model: AppViewModel, car: CarView, id: String?, go: (String) -> Un
         Input("Notes", notes, { notes = it }, lines = 2)
         error?.let { Warning(it) }
         BigButton("Save") { save() }
+        if (old != null && !old.finished && !repeats && car.lastDone(old) == null) {
+            QuietButton("Move to the build planner") { model.act("Moved to Build in Workshop", back) { model.garage.moveToPlanner(old) } }
+        }
         if (old != null) QuietButton("Delete job", danger = true) { deleting = true }
     }
     if (deleting) Confirm("Delete this job?", "Its countdown goes. Work you've already logged stays on the timeline.", "Delete", { deleting = false }) {

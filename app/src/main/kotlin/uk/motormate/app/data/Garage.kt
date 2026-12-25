@@ -155,6 +155,16 @@ class Garage @Inject constructor(
     suspend fun deleteBatch(id: String) = write { dao.deleteBatch(id) }
     suspend fun deleteMod(id: String) = write { dao.deleteMod(id) }
 
+    /** A one-off job that is really a mod moves to the planner, where it can have a budget, parts and shared work. */
+    suspend fun moveToPlanner(job: Job): String {
+        val mod = Mod(newId(), job.vehicleId, name = job.name, tools = job.tools, notes = listOf(job.notes, job.steps).filter { it.isNotBlank() }.joinToString("\n"), createdAt = System.currentTimeMillis())
+        write {
+            dao.save(mod)
+            dao.deleteJob(job.id)
+        }
+        return mod.id
+    }
+
     /** [before] is the note holding the before photos, when there are any new ones. */
     suspend fun save(mod: Mod, parts: List<ModPart>, before: FullEntry? = null) = write {
         before?.let { save(it) }

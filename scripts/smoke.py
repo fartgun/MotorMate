@@ -171,7 +171,7 @@ print("Read a receipt from a photo")
 receipt = Image.new("RGB", (900, 1200), "white")
 ink = ImageDraw.Draw(receipt)
 font = ImageFont.load_default(size=54)
-for i, (left, right) in enumerate([("EXAMPLE FUELS", ""), ("Unleaded E10", ""), ("Litres", "31.52"), ("Price per litre", "1.329"), ("TOTAL", "£41.89")]):
+for i, (left, right) in enumerate([("EXAMPLE FUELS", ""), ("Unleaded E10", ""), ("Litres", "31.52"), ("Price per litre", "1.329"), ("TOTAL", "41.89")]):
     ink.text((60, 120 + i * 130), left, "black", font=font)
     ink.text((640, 120 + i * 130), right, "black", font=font)
 receipt.save(OUT / "receipt.jpg")

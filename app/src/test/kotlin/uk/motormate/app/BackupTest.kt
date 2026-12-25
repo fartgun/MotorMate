@@ -163,6 +163,15 @@ class BackupTest {
         assertTrue("oilJob" in left && "once" !in left)
     }
 
+    @Test fun `a planned job can move to the build planner`() = runTest {
+        garage.save(Example.job.copy(id = "mod", name = "Head unit", everyMiles = null, everyMonths = null, tools = "Trim tool", notes = "Double DIN"))
+        garage.moveToPlanner(garage.viewOf(Example.car).job("mod")!!)
+        val v = garage.viewOf(Example.car)
+        assertEquals(null, v.job("mod"))
+        val m = v.data.mods.single { it.name == "Head unit" }
+        assertEquals("Trim tool" to "Double DIN", m.tools to m.notes)
+    }
+
     @Test fun `deleting a job keeps the work already logged`() = runTest {
         garage.deleteJob("oilJob")
         assertEquals(null, garage.viewOf(Example.car).entry("oil")!!.service!!.jobId)
