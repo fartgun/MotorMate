@@ -78,6 +78,7 @@ fun MoneyScreen(model: AppViewModel, car: CarView, go: (String) -> Unit, back: (
             }
         }
         BigButton("Log a fill-up") { go(Routes.add(EntryType.FUEL)) }
+        QuietButton("Find cheaper fuel nearby") { go(Routes.PRICES) }
 
         val work = car.workMiles(30)
         val perMile = car.trueCost()?.pencePerMile

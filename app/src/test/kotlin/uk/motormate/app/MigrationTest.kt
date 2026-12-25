@@ -65,6 +65,7 @@ class MigrationTest {
         val db = Room.databaseBuilder(context, MotorDatabase::class.java, "two.db").allowMainThreadQueries().build()
         assertEquals(1000, db.dao().allVehicles().single().oilRangeMl)
         assertEquals("kept", db.dao().allEntries().single().notes)
+        assertEquals(0, db.dao().allMotItems().size)
         db.close()
     }
 }

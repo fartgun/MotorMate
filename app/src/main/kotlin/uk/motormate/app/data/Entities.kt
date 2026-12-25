@@ -18,6 +18,7 @@ import uk.motormate.core.DangerSign
 import uk.motormate.core.Effort
 import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
+import uk.motormate.core.MotKind
 import uk.motormate.core.OilAction
 import uk.motormate.core.SymptomWhen
 import uk.motormate.core.Verdict
@@ -295,6 +296,24 @@ data class Cause(
     val createdAt: Long = 0,
 )
 
+/** One thing a tester wrote down. [jobId] is the job it became, which is only made for the latest test. */
+@Serializable
+@Entity(
+    tableName = "mot_item",
+    foreignKeys = [
+        ForeignKey(Entry::class, ["id"], ["entryId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Job::class, ["id"], ["jobId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("entryId"), Index("jobId")],
+)
+data class MotItem(
+    @PrimaryKey val id: String,
+    val entryId: String,
+    val kind: MotKind,
+    val text: String,
+    val jobId: String? = null,
+)
+
 /** The owner's own wording for a code, used when the app has no checked meaning. */
 @Serializable
 @Entity(tableName = "code_meaning")
@@ -315,6 +334,7 @@ data class FullEntry(
     @Relation(parentColumn = "id", entityColumn = "entryId") val shift: ShiftDetail? = null,
     @Relation(parentColumn = "id", entityColumn = "entryId") val partEvent: PartEvent? = null,
     @Relation(parentColumn = "id", entityColumn = "entryId") val attachments: List<Attachment> = emptyList(),
+    @Relation(parentColumn = "id", entityColumn = "entryId") val motItems: List<MotItem> = emptyList(),
 )
 
 val Attachment.isPicture get() = mimeType.startsWith("image/")

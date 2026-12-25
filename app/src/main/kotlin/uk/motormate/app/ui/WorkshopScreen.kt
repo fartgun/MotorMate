@@ -22,7 +22,7 @@ import uk.motormate.core.parseUkDate
 import uk.motormate.core.pounds
 import uk.motormate.core.uk
 
-private enum class Shelf(val label: String) { JOBS("Jobs"), FAULTS("Faults"), OIL("Oil"), PARTS("Parts"), SPECS("Specs") }
+private enum class Shelf(val label: String) { JOBS("Jobs"), FAULTS("Faults"), OIL("Oil"), PARTS("Parts"), MOT("MOT"), SPECS("Specs") }
 
 @Composable
 fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> Unit) {
@@ -65,6 +65,7 @@ fun WorkshopScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> U
                     Column { off.forEach { l -> LineItem(l.part.name, l.summary(), { go(Routes.part(l.part.id)) }) } }
                 }
             }
+            Shelf.MOT -> MotShelf(car, go)
             Shelf.SPECS -> {
                 Faded("MotorMate never fills these in for you. Each one needs a source, and counts as unverified until you've confirmed it.")
                 Column {

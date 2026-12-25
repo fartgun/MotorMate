@@ -5,7 +5,7 @@ The guiding rule: **a feature that only stores data and never joins it to anythi
 
 ## State
 
-Phases 1 to 3 are built. Next is phase 4. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
+Phases 1 to 4 are built. Next is phase 5. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
 
 | Phase | Contents |
 |---|---|
@@ -43,6 +43,10 @@ Phases 1 to 3 are built. Next is phase 4. Build one phase at a time. Ask the own
 - Insurance, tax and MOT costs are spread over the days they cover, and lost value evenly over ownership. What was paid for the car isn't a cost.
 - Receipts are read by ML Kit with the model inside the app, so nothing leaves the phone. Its usage reporting service is removed in the
   manifest. `PumpText` only trusts numbers it can find, and the owner always checks them before saving.
+- DVSA's MOT API is closed to new sign-ups (checked December 2026), so MOT history is pasted from the GOV.UK page and read by `MotText`,
+  which goes by labels and shows what it found before saving. Only the latest test's findings become jobs; the same words again reuse the job.
+- Fuel prices come from the Fuel Finder CSV the owner downloads. No backend and no keys. The file isn't backed up. Drive distance is a straight
+  line plus 30%, and the screen says so.
 - Published causes (`KnownCauses`) are only saved once the owner touches one. The app reports facts and never says a fix worked.
 - Every status shows its reason. No evidence means "not known", never "fine". No scores or percentages.
 - Code meanings go in `FaultCodes.CHECKED` only with a source someone has read. Never invent specs, intervals or torques.

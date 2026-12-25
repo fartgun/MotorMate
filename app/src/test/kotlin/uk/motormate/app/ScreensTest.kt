@@ -227,6 +227,93 @@ class ScreensTest {
         shot("fill-up")
     }
 
+    private val motPage = """
+        Date tested
+        12 March 2025
+        FAIL
+        Mileage
+        50,100 miles
+        Repair immediately (major defects):
+        Offside Headlamp not working on dipped beam (4.1.1 (a) (ii))
+        Monitor and repair if necessary (advisories):
+        Nearside Front Tyre worn close to legal limit (5.2.3 (e))
+        Date tested
+        12 March 2025
+        PASS
+        Mileage
+        50,101 miles
+        Expiry date
+        11 March 2026
+        Monitor and repair if necessary (advisories):
+        Nearside Front Tyre worn close to legal limit (5.2.3 (e))
+        Offside Rear Brake pipe corroded (1.1.11 (c))
+        Date tested
+        10 March 2024
+        PASS
+        Mileage
+        41,000 miles
+        Expiry date
+        11 March 2025
+        Monitor and repair if necessary (advisories):
+        Nearside Front Tyre worn close to legal limit (5.2.3 (e))
+        Exhaust has a minor leak of exhaust gases (6.1.2 (a))
+    """.trimIndent()
+
+    @Test fun `pasted MOT results become jobs once, and repeats are pointed out`() {
+        example()
+        // The example's own MOT would be the latest test, and has nothing against it.
+        runBlocking { db.dao().deleteEntry("mot") }
+        start()
+        ui.onNodeWithText("Workshop").performClick()
+        ui.onNodeWithText("MOT").performClick()
+        ui.onNodeWithText("Add results from GOV.UK").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction() and hasText("Paste here")).performTextInput(motPage)
+        waitFor("Found 3 tests")
+        shot("mot-paste")
+        ui.onNodeWithText("Add to the timeline").performScrollTo().performClick()
+        waitFor("From the last MOT")
+        shot("mot")
+        ui.onNodeWithText("Every test").performScrollTo()
+        shot("mot-lower")
+        val jobs = runBlocking { db.dao().allJobs() }.filter { it.ruleSource.startsWith("MOT") }
+        assertEquals(setOf("Nearside Front Tyre worn close to legal limit (5.2.3 (e))", "Offside Rear Brake pipe corroded (1.1.11 (c))"), jobs.map { it.name }.toSet())
+        runBlocking { garage.importMots("car", uk.motormate.core.MotText.read(motPage)) }
+        assertEquals(3, runBlocking { db.dao().allEntries() }.count { it.type == uk.motormate.core.EntryType.MOT })
+        assertEquals(jobs.size, runBlocking { db.dao().allJobs() }.count { it.ruleSource.startsWith("MOT") })
+
+        ui.onNodeWithText("Pre-MOT check").performScrollTo().performClick()
+        waitFor("What this car has had before")
+        ui.onAllNodesWithText("Looks fine").onFirst().performClick()
+        shot("driveway")
+        ui.onNodeWithText("Wipers").performScrollTo()
+        val bad = ui.onAllNodesWithText("Needs work")
+        bad[bad.fetchSemanticsNodes().lastIndex].performScrollTo().performClick()
+        ui.onNodeWithText("Finish").performScrollTo().performClick()
+        waitFor("From the last MOT")
+        assertTrue(runBlocking { db.dao().allEntries() }.any { it.title == "Pre-MOT check, 1 to sort" })
+        assertEquals(1, runBlocking { db.dao().allJobs() }.count { it.ruleSource.startsWith("Pre-MOT") })
+    }
+
+    @Test fun `the cheapest fuel counts the drive`() {
+        example()
+        val csv = File(context.cacheDir, "prices.csv")
+        csv.writeText(
+            "latest_update_timestamp,forecourts.trading_name,forecourts.brand_name,forecourts.location.postcode,forecourts.location.latitude,forecourts.location.longitude,forecourts.fuel_price.E10\n" +
+                listOf("EXAMPLE CORNER,A,AB1 2CD,52.0,-1.0,139.9", "EXAMPLE SUPERSTORE,B,AB1 2ZZ,52.02,-1.0,131.9", "EXAMPLE FAR,C,AB1 9ZZ,52.1,-1.0,131.8").joinToString("\n") { "${java.time.LocalDate.now()},$it" },
+        )
+        start()
+        ui.onNodeWithText("See where it goes").performScrollTo().performClick()
+        ui.onNodeWithText("Find cheaper fuel nearby").performScrollTo().performClick()
+        waitFor("The government publishes")
+        shot("prices-none")
+        model.readPrices(android.net.Uri.fromFile(csv))
+        waitFor("Near this postcode")
+        ui.onNode(hasSetTextAction() and hasText("Near this postcode")).performTextInput("ab12cd")
+        waitFor("That saves")
+        shot("prices")
+        ui.onAllNodesWithText("Example Superstore").onFirst().assertExists()
+    }
+
     /** Runs only where a real seed file exists, which is never on GitHub. */
     @Test fun `the owner's seed file loads and draws`() {
         val file = File("../seed").listFiles()?.firstOrNull { it.name.endsWith(".json") && it.name != "seed.example.json" }

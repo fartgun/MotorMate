@@ -19,10 +19,10 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         Vehicle::class, Entry::class, FaultDetail::class, OilDetail::class, FuelDetail::class, ServiceDetail::class,
         SymptomDetail::class, RenewalDetail::class, ShiftDetail::class, Part::class, PartEvent::class, Job::class,
-        Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class, Cause::class,
+        Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class, Cause::class, MotItem::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+    version = 4,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
 )
 @TypeConverters(Converters::class)
 abstract class MotorDatabase : RoomDatabase() {
@@ -70,6 +70,7 @@ interface MotorDao {
     @Upsert suspend fun save(vararg note: CodeNote)
     @Upsert suspend fun save(vararg reminder: SentReminder)
     @Upsert suspend fun save(vararg cause: Cause)
+    @Upsert suspend fun save(vararg item: MotItem)
 
     @Query("DELETE FROM vehicle WHERE id = :id") suspend fun deleteVehicle(id: String)
     @Query("DELETE FROM entry WHERE id = :id") suspend fun deleteEntry(id: String)
@@ -79,6 +80,7 @@ interface MotorDao {
     @Query("DELETE FROM link WHERE id = :id") suspend fun deleteLink(id: String)
     @Query("DELETE FROM attachment WHERE id = :id") suspend fun deleteAttachment(id: String)
     @Query("DELETE FROM cause WHERE id = :id") suspend fun deleteCause(id: String)
+    @Query("DELETE FROM mot_item WHERE entryId = :entryId AND id NOT IN (:keep)") suspend fun deleteMotItems(entryId: String, keep: List<String>)
     @Query("DELETE FROM code_meaning") suspend fun deleteCodeNotes()
     @Query("DELETE FROM vehicle") suspend fun deleteAllVehicles()
 
@@ -103,4 +105,5 @@ interface MotorDao {
     @Query("SELECT * FROM attachment") suspend fun allAttachments(): List<Attachment>
     @Query("SELECT * FROM code_meaning") suspend fun allCodeNotes(): List<CodeNote>
     @Query("SELECT * FROM cause") suspend fun allCauses(): List<Cause>
+    @Query("SELECT * FROM mot_item") suspend fun allMotItems(): List<MotItem>
 }

@@ -6,6 +6,7 @@ import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.Link
+import uk.motormate.app.data.MotItem
 import uk.motormate.app.data.Part
 import uk.motormate.app.data.Spec
 import uk.motormate.app.data.Vehicle
@@ -32,6 +33,7 @@ import uk.motormate.core.JobDue
 import uk.motormate.core.KnownCauses
 import uk.motormate.core.LastDone
 import uk.motormate.core.Moment
+import uk.motormate.core.MotText
 import uk.motormate.core.OilAction
 import uk.motormate.core.OilPoint
 import uk.motormate.core.OilSummary
@@ -80,11 +82,18 @@ data class NextUp(val title: String, val reason: String, val urgency: Double, va
         data class OpenEntry(val id: String) : Target
         data class OpenCase(val code: String) : Target
         data object OpenMoney : Target
+        data object OpenMot : Target
         data object LogOil : Target
     }
 }
 
 data class Renewal(val type: EntryType, val entryId: String, val expires: LocalDate, val daysLeft: Long)
+
+/** One thing testers noted, on every date it came up, newest first. */
+data class MotStory(val item: MotItem, val dates: List<LocalDate>, val onLatest: Boolean, val job: Job?) {
+    val repeats get() = dates.size > 1
+    val open get() = job != null && !job.finished
+}
 
 data class PartLife(
     val part: Part,
@@ -165,6 +174,15 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
         val open = Story.openCodes(moments).filter { it.date <= tank.to.date }
         return (open + during.filter { it.code != null || it.type == EntryType.SYMPTOM || it.changesTheCar || (it.oilPercent ?: 100) <= 0 })
             .distinctBy { it.id }.sortedWith(STORY_ORDER)
+    }
+
+    /** Every MOT, newest first. A pass comes before a fail on the same day, because the retest was later. */
+    val mots: List<FullEntry> = entries.filter { it.entry.type == EntryType.MOT }
+        .sortedWith(compareByDescending<FullEntry> { it.entry.date }.thenByDescending { it.renewal?.passed == true }.thenByDescending { it.entry.createdAt })
+
+    /** What testers have said, grouped by wording, most recent first. */
+    val motFindings: List<MotStory> = mots.flatMap { m -> m.motItems.map { it to m.entry } }.groupBy { MotText.key(it.first.text) }.values.map { said ->
+        MotStory(said.first().first, said.map { it.second.date }.distinct(), said.any { it.second.id == mots.first().entry.id }, said.firstNotNullOfOrNull { data.jobs.firstOrNull { j -> j.id == it.first.jobId } })
     }
 
     /** Miles driven for work in the last [days], from imported or typed shifts. */
@@ -308,7 +326,8 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
         }
         renewals.filter { it.daysLeft <= 60 }.forEach {
             val reason = if (it.daysLeft < 0) "Ran out ${it.expires.uk()}" else "Runs out in ${daysText(it.daysLeft)}, on ${it.expires.uk()}"
-            out += NextUp("Renew ${it.type.inSentence}", reason, if (it.daysLeft < 0) 40.0 else 2.0 - it.daysLeft / 40.0, NextUp.Target.OpenEntry(it.entryId))
+            val target = if (it.type == EntryType.MOT) NextUp.Target.OpenMot else NextUp.Target.OpenEntry(it.entryId)
+            out += NextUp("Renew ${it.type.inSentence}", reason, if (it.daysLeft < 0) 40.0 else 2.0 - it.daysLeft / 40.0, target)
         }
         jobs.filter { it.due.state != Due.State.OK }.forEach {
             out += NextUp(it.name, it.due.reason, it.due.urgency, NextUp.Target.OpenJob(it.jobId))

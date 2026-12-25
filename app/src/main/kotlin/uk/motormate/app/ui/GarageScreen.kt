@@ -111,6 +111,7 @@ private fun NextLine(number: Int, item: NextUp, go: (String) -> Unit) {
                     is NextUp.Target.OpenEntry -> Routes.entry(t.id)
                     is NextUp.Target.OpenCase -> Routes.case(t.code)
                     NextUp.Target.OpenMoney -> Routes.MONEY
+                    NextUp.Target.OpenMot -> Routes.MOT
                     is NextUp.Target.OpenJob -> Routes.job(t.id)
                     NextUp.Target.LogOil -> Routes.add(EntryType.OIL)
                 },

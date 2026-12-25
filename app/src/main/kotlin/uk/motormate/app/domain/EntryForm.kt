@@ -6,6 +6,7 @@ import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FaultDetail
 import uk.motormate.app.data.FuelDetail
 import uk.motormate.app.data.FullEntry
+import uk.motormate.app.data.MotItem
 import uk.motormate.app.data.OilDetail
 import uk.motormate.app.data.Part
 import uk.motormate.app.data.PartEvent
@@ -78,6 +79,7 @@ data class EntryForm(
     val miles: String = "",
     /** The shift as saved, so editing it keeps what this form doesn't show. */
     val savedShift: ShiftDetail? = null,
+    val motItems: List<MotItem> = emptyList(),
     val photos: List<Attachment> = emptyList(),
     val removedPhotos: List<Attachment> = emptyList(),
 ) {
@@ -180,7 +182,7 @@ data class EntryForm(
             id, view.vehicle.id, type, day!!, dateApprox, reading, odometerSuspect = odd != null,
             title.trim(), pence, notes.trim(), createdAt,
         )
-        return Result.Ready(FullEntry(entry, fault, oil, fuel, service, symptom, renewal, shift, event, photos), part)
+        return Result.Ready(FullEntry(entry, fault, oil, fuel, service, symptom, renewal, shift, event, photos, motItems.filter { it.text.isNotBlank() }.map { it.copy(text = it.text.trim()) }), part)
     }
 
     private fun othersReadings(view: CarView): List<Reading> = view.readings.filter { it.entryId != id }
@@ -222,7 +224,7 @@ data class EntryForm(
                 shop = part?.shop.orEmpty(), warranty = part?.warrantyEnds.text(),
                 employer = e.shift?.employer.orEmpty(), savedShift = e.shift,
                 miles = e.shift?.let { (it.milesTenths / 10.0).toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty(),
-                photos = e.attachments,
+                motItems = e.motItems, photos = e.attachments,
             )
         }
     }

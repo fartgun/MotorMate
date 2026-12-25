@@ -44,6 +44,10 @@ object Routes {
     fun symptom(seriesId: String) = "symptom/$seriesId"
     const val OIL = "oil"
     const val MONEY = "money"
+    const val MOT = "mot"
+    const val MOT_PASTE = "motPaste"
+    const val DRIVEWAY = "driveway"
+    const val PRICES = "prices"
     fun job(id: String? = null) = "job?id=${id.orEmpty()}"
     fun part(id: String) = "part/$id"
     fun spec(id: String? = null) = "spec?id=${id.orEmpty()}"
@@ -103,6 +107,10 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
         withArgs("symptom/{id}") { SymptomScreen(model, car, it("id")!!, go, back) }
         composable(Routes.OIL) { OilScreen(model, car, go, back) }
         composable(Routes.MONEY) { MoneyScreen(model, car, go, back) }
+        composable(Routes.MOT) { Page("MOT, tax and insurance", back) { MotShelf(car, go) } }
+        composable(Routes.MOT_PASTE) { MotPasteScreen(model, car, back) }
+        composable(Routes.DRIVEWAY) { DrivewayScreen(model, car, back) }
+        composable(Routes.PRICES) { PricesScreen(model, car, back) }
         withArgs("job?id={id}") { JobScreen(model, car, it("id"), go, back) }
         withArgs("part/{id}") { PartScreen(model, car, it("id")!!, go, back) }
         withArgs("spec?id={id}") { SpecScreen(model, car, it("id"), back) }

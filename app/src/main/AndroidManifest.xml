@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Only for finding fuel nearby, only when asked, and only roughly. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only for recording a noise. Android asks the first time, and refusing it breaks nothing else. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

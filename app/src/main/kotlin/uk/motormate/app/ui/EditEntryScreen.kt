@@ -48,6 +48,8 @@ import kotlinx.serialization.json.Json
 import uk.motormate.app.R
 import uk.motormate.app.data.isPicture
 import uk.motormate.app.data.CodeNote
+import uk.motormate.app.data.MotItem
+import uk.motormate.app.data.newId
 import uk.motormate.app.domain.CarView
 import uk.motormate.app.domain.EntryForm
 import uk.motormate.app.domain.Field
@@ -56,6 +58,7 @@ import uk.motormate.core.DangerSign
 import uk.motormate.core.EntryType
 import uk.motormate.core.FaultAction
 import uk.motormate.core.FaultCodes
+import uk.motormate.core.MotKind
 import uk.motormate.core.OilAction
 import uk.motormate.core.SymptomWhen
 import uk.motormate.core.grouped
@@ -177,7 +180,7 @@ fun EditEntryScreen(
                 Choice(listOf(true, false), form.passed, { if (it) "Passed" else "Failed" }) { set(form.copy(passed = it)) }
                 DateInput("Runs out on", form.expires, wrong(Field.EXPIRES)) { set(form.copy(expires = it)) }
                 OdometerInput(car, form, ::set, wrong(Field.ODOMETER))
-                Faded("Put any advisories in the notes for now. Phase 4 turns them into jobs.")
+                MotItemsInput(form, ::set)
             }
             EntryType.TAX, EntryType.INSURANCE -> DateInput("Runs out on", form.expires, wrong(Field.EXPIRES)) { set(form.copy(expires = it)) }
             EntryType.PART_FITTED -> {
@@ -293,6 +296,20 @@ private fun MeaningInputs(car: CarView, typed: String, meaning: String, source: 
         Input("Meaning (optional)", meaning, onMeaning)
         if (meaning.isNotBlank()) Input("Where that came from", source, onSource)
     }
+}
+
+/** What the tester wrote down. On the latest test, each line becomes a job. */
+@Composable
+private fun MotItemsInput(form: EntryForm, set: (EntryForm) -> Unit) {
+    Text("What the tester found", style = MaterialTheme.typography.titleMedium)
+    form.motItems.forEach { item ->
+        fun change(next: MotItem?) = set(form.copy(motItems = form.motItems.mapNotNull { if (it.id == item.id) next else it }))
+        Input("Advisory or defect", item.text, { change(item.copy(text = it)) }, lines = 2)
+        Choice(MotKind.entries, item.kind, { it.label }) { change(item.copy(kind = it)) }
+        QuietButton("Remove") { change(null) }
+    }
+    QuietButton("Add an advisory or defect") { set(form.copy(motItems = form.motItems + MotItem(newId(), form.id, MotKind.ADVISORY, ""))) }
+    if (form.motItems.any { it.kind == MotKind.DANGEROUS }) Warning("Don't drive it until anything marked dangerous has been repaired.", danger = true)
 }
 
 /** Takes a photo of the pump or receipt, keeps it with the entry, and fills in what it can read for the owner to check. */

@@ -12,7 +12,13 @@ import kotlinx.coroutines.flow.map
 import uk.motormate.app.domain.CarData
 import uk.motormate.app.domain.CarView
 import uk.motormate.core.EntryType
+import uk.motormate.core.MotTest
+import uk.motormate.core.MotText
+import uk.motormate.core.Odometer
+import uk.motormate.core.Reading
+import uk.motormate.core.ReadingCheck
 import uk.motormate.core.ShiftImport
+import uk.motormate.core.uk
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -72,6 +78,7 @@ class Garage @Inject constructor(
             full.shift?.let { dao.save(it) }
             full.partEvent?.let { dao.save(it) }
             full.attachments.forEach { dao.save(it) }
+            if (full.entry.type == EntryType.MOT) saveMotItems(full)
             removedPhotos.forEach { dao.deleteAttachment(it.id) }
             // A one-off job is finished by doing it once. One that has been done before clearly comes round again.
             full.service?.jobId?.let { id ->
@@ -81,6 +88,53 @@ class Garage @Inject constructor(
             }
         }
         removedPhotos.forEach { photos.file(it.fileName).delete() }
+    }
+
+    /** What the tester found on the latest test becomes jobs, due before the next one. Older tests only keep their notes. */
+    private suspend fun saveMotItems(full: FullEntry) {
+        dao.deleteMotItems(full.entry.id, full.motItems.map { it.id })
+        val all = dao.entries(full.entry.vehicleId).first()
+        val tests = all.filter { it.entry.type == EntryType.MOT }
+        val latest = tests.none { it.entry.id != full.entry.id && (it.entry.date > full.entry.date || it.entry.date == full.entry.date && it.renewal?.passed == true && full.renewal?.passed == false) }
+        val jobs = dao.jobs(full.entry.vehicleId).first().associateBy { it.id }
+        val before = tests.filter { it.entry.id != full.entry.id }.flatMap { it.motItems }.filter { it.jobId != null && jobs[it.jobId]?.finished == false }.associateBy { MotText.key(it.text) }
+        full.motItems.forEach { item ->
+            if (!latest || item.jobId != null) return@forEach dao.save(item)
+            val due = if (item.kind.fails) full.entry.date else full.renewal?.expiresOn
+            // The same words again are the same job, still not done.
+            val job = before[MotText.key(item.text)]?.jobId?.let(jobs::get)?.copy(dueOn = due)
+                ?: Job(newId(), full.entry.vehicleId, item.text.take(120), MotText.system(item.text), dueOn = due, ruleSource = "MOT on ${full.entry.date.uk()}", createdAt = System.currentTimeMillis())
+            dao.save(job)
+            dao.save(item.copy(jobId = job.id))
+        }
+    }
+
+    /** Adds tests read off the GOV.UK page, newest first so that only the latest makes jobs. A test that's already here only gains what it was missing. */
+    suspend fun importMots(vehicleId: String, tests: List<MotTest>): Int {
+        var added = 0
+        tests.sortedWith(compareByDescending<MotTest> { it.date }.thenByDescending { it.passed == true }).forEach { t ->
+            val here = dao.entries(vehicleId).first()
+            val old = here.firstOrNull { it.entry.type == EntryType.MOT && it.entry.date == t.date && (it.renewal?.passed == null || t.passed == null || it.renewal.passed == t.passed) }
+            val id = old?.entry?.id ?: newId()
+            val readings = here.filter { it.entry.id != id && !it.entry.odometerSuspect }.mapNotNull { e -> e.entry.odometer?.let { Reading(e.entry.id, e.entry.date, it) } }
+            val odd = t.miles != null && Odometer.check(t.miles!!, t.date, readings) is ReadingCheck.GoesBackwards
+            val entry = old?.entry ?: Entry(id, vehicleId, EntryType.MOT, t.date, createdAt = System.currentTimeMillis() - added, notes = if (t.number.isBlank()) "" else "Test number ${t.number}")
+            save(
+                FullEntry(
+                    if (entry.odometer != null) entry else entry.copy(odometer = t.miles, odometerSuspect = odd),
+                    renewal = RenewalDetail(id, old?.renewal?.expiresOn ?: t.expires, t.passed ?: old?.renewal?.passed),
+                    motItems = old?.motItems?.ifEmpty { null } ?: t.findings.map { MotItem(newId(), id, it.kind, it.text) },
+                ),
+            )
+            if (old == null) added++
+        }
+        return added
+    }
+
+    /** The driveway check goes on the timeline, and anything that needs work becomes a job. */
+    suspend fun saveDrivewayCheck(entry: Entry, jobs: List<Job>) = write {
+        dao.save(entry)
+        jobs.forEach { dao.save(it) }
     }
 
     suspend fun delete(full: FullEntry) {

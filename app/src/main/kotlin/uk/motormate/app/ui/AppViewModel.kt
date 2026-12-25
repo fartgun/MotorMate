@@ -36,7 +36,10 @@ import uk.motormate.app.data.textIn
 import uk.motormate.app.domain.CarView
 import uk.motormate.core.EntryType
 import uk.motormate.core.CarMilesFile
+import uk.motormate.core.NotAPriceFile
 import uk.motormate.core.NotAShiftFile
+import uk.motormate.core.Place
+import uk.motormate.core.PriceFile
 import uk.motormate.core.PumpReading
 import uk.motormate.core.PumpText
 import uk.motormate.core.uk
@@ -79,6 +82,8 @@ class AppViewModel @Inject constructor(
             } catch (e: BadBackup) {
                 say(e.message!!)
             } catch (e: NotAShiftFile) {
+                say(e.message!!)
+            } catch (e: NotAPriceFile) {
                 say(e.message!!)
             } catch (_: java.io.IOException) {
                 say("The file couldn't be read or written.")
@@ -148,6 +153,47 @@ class AppViewModel @Inject constructor(
     fun readPump(entryId: String, uri: Uri, done: (Attachment, PumpReading) -> Unit) = act {
         val photo = photos.add(entryId, uri)
         done(photo, PumpText.read(textIn(photos.file(photo.fileName))))
+    }
+
+    /** The price file last picked. It's public data that goes stale, so it stays out of backups. */
+    val prices = MutableStateFlow<PriceFile?>(null)
+    private val pricesFile get() = File(context.filesDir, "fuel-prices.csv")
+
+    fun loadPrices() {
+        if (prices.value == null && pricesFile.exists()) act { prices.value = withContext(Dispatchers.IO) { pricesFile.reader().use(PriceFile::read) } }
+    }
+
+    fun readPrices(uri: Uri) = act {
+        val file = withContext(Dispatchers.IO) {
+            val copy = File(context.cacheDir, "prices.tmp")
+            (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException()).use { i -> copy.outputStream().use { i.copyTo(it) } }
+            // Checked before it replaces the one that works.
+            copy.reader().use(PriceFile::read).also { copy.copyTo(pricesFile, overwrite = true); copy.delete() }
+        }
+        prices.value = file
+        say("${file.stations.size} forecourts loaded")
+    }
+
+    /** Asks Android roughly where the phone is, once. Nothing is stored or sent. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun whereAmI(found: (Place) -> Unit) {
+        val m = context.getSystemService(android.location.LocationManager::class.java)
+        val by = listOf(android.location.LocationManager.FUSED_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
+            .firstOrNull { it in m.allProviders && m.isProviderEnabled(it) }
+        if (by == null) return say("Location is turned off on this phone. Type a postcode instead.")
+        try {
+            m.getCurrentLocation(by, null, context.mainExecutor) { at ->
+                if (at == null) say("The phone couldn't work out where it is. Type a postcode instead.") else found(Place(at.latitude, at.longitude))
+            }
+        } catch (_: SecurityException) {
+            say("MotorMate isn't allowed to see where you are. Type a postcode instead.")
+        }
+    }
+
+    fun openLink(url: String) = try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        say("There's no app on this phone to open that.")
     }
 
     fun addClip(entryId: String, file: File, mimeType: String, added: (Attachment) -> Unit) = act { added(photos.addClip(entryId, file, mimeType)) }

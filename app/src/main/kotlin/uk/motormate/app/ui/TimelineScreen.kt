@@ -164,6 +164,16 @@ fun EntryScreen(model: AppViewModel, car: CarView, id: String, go: (String) -> U
             }
             car.part(e.partEvent?.partId)?.let { part -> LineItem(part.name, "See this part's life", { go(Routes.part(part.id)) }) }
         }
+        if (e.motItems.isNotEmpty()) {
+            Heading("What the tester found")
+            Column {
+                e.motItems.sortedBy { it.kind }.forEach { i ->
+                    val job = car.job(i.jobId)
+                    LineItem(i.text, i.kind.label + if (job == null) "" else if (job.finished) ", job done" else ", on your job list", job?.let { { go(Routes.job(it.id)) } })
+                    Rule()
+                }
+            }
+        }
         if (e.entry.notes.isNotBlank()) Text(e.entry.notes)
         e.attachments.filter { !it.isPicture }.forEach { ClipRow(model, it) }
         val pictures = e.attachments.filter { it.isPicture }
