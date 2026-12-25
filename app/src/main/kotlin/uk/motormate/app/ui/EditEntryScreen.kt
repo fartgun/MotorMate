@@ -133,10 +133,11 @@ fun EditEntryScreen(
                 Input("Oil grade (optional)", form.grade, { set(form.copy(grade = it)) }, hint = "Copy it from the bottle.")
             }
             EntryType.FUEL -> {
+                PumpInput(model, form) { set(it(form)) }
                 Input("Fuel", form.litres, { set(form.copy(litres = it)) }, error = wrong(Field.LITRES), keyboard = KeyboardType.Decimal, suffix = "litres")
                 CostInput(form, ::set, wrong(Field.COST), "Total paid")
                 OdometerInput(car, form, ::set, wrong(Field.ODOMETER))
-                Toggle("Filled to the top", form.fullTank, "Needed for true mpg, which comes in phase 3.") { set(form.copy(fullTank = it)) }
+                Toggle("Filled to the top", form.fullTank, "True mpg is worked out from one full tank to the next.") { set(form.copy(fullTank = it)) }
                 Toggle("I missed logging one before this", form.missedPrevious) { set(form.copy(missedPrevious = it)) }
             }
             EntryType.SERVICE -> {
@@ -294,6 +295,52 @@ private fun MeaningInputs(car: CarView, typed: String, meaning: String, source: 
     }
 }
 
+/** Takes a photo of the pump or receipt, keeps it with the entry, and fills in what it can read for the owner to check. */
+@Composable
+private fun PumpInput(model: AppViewModel, form: EntryForm, change: ((EntryForm) -> EntryForm) -> Unit) {
+    var said by rememberSaveable { mutableStateOf<String?>(null) }
+    fun read(uri: Uri) = model.readPump(form.id, uri) { photo, r ->
+        change { f ->
+            f.copy(
+                photos = f.photos + photo,
+                litres = r.ml?.let { String.format(java.util.Locale.UK, "%.2f", it / 1000.0) } ?: f.litres,
+                cost = r.pence?.let { String.format(java.util.Locale.UK, "%d.%02d", it / 100, it % 100) } ?: f.cost,
+            )
+        }
+        said = when {
+            r.adds -> "Read from the photo, and the litres and price add up. Check them before you save."
+            r.ml != null || r.pence != null -> "Only some of it could be read, so check it carefully."
+            else -> "Those numbers couldn't be read. The photo is kept, so type them in from it."
+        }
+    }
+    val takePhoto = rememberCamera(model, ::read)
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(::read) }
+    if (form.isNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuietButton("Photograph pump or receipt", onClick = takePhoto)
+        QuietButton("Use a photo") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    }
+    said?.let { Faded(it) }
+}
+
+/** Opens the camera app, and hands back the picture if one was taken. */
+@Composable
+fun rememberCamera(model: AppViewModel, onPhoto: (Uri) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    var path by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        path?.let { if (taken) onPhoto(Uri.fromFile(File(it))) }
+    }
+    return {
+        val file = model.newCapture("jpg")
+        path = file.path
+        try {
+            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+        } catch (_: android.content.ActivityNotFoundException) {
+            model.say("There's no camera app to open.")
+        }
+    }
+}
+
 /** Type dd/mm/yyyy or use the calendar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -323,13 +370,9 @@ fun DateInput(label: String, value: String, error: String?, onChange: (String) -
 
 @Composable
 private fun PhotosInput(model: AppViewModel, form: EntryForm, change: ((EntryForm) -> EntryForm) -> Unit) {
-    val context = LocalContext.current
-    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     fun add(uri: Uri) = model.addPhoto(form.id, uri) { a -> change { it.copy(photos = it.photos + a) } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(::add) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        cameraPath?.let { if (taken) add(Uri.fromFile(File(it))) }
-    }
+    val takePhoto = rememberCamera(model, ::add)
     val pictures = form.photos.filter { it.isPicture }
     if (pictures.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,15 +387,7 @@ private fun PhotosInput(model: AppViewModel, form: EntryForm, change: ((EntryFor
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuietButton("Take photo") {
-            val file = model.newCapture("jpg")
-            cameraPath = file.path
-            try {
-                camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
-            } catch (_: android.content.ActivityNotFoundException) {
-                model.say("There's no camera app to open.")
-            }
-        }
+        QuietButton("Take photo", onClick = takePhoto)
         QuietButton("Choose photo") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
 }

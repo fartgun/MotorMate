@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 APK = sys.argv[1]
 APP = "uk.motormate.app"
@@ -143,7 +143,7 @@ find("How far it gets before coming back")
 shot("6-case")
 scroll_to("Summary for a garage (PDF)")
 tap("Summary for a garage (PDF)")
-find("P0016 summary, Testcar", part=True)
+find("P0016 summary", part=True)
 shot("7-share")
 adb("shell", "input", "keyevent", "BACK")
 time.sleep(1)
@@ -166,6 +166,28 @@ shot("8-symptom")
 tap("Save")
 find("I noticed it again", scroll=True)
 adb("shell", "input", "keyevent", "BACK")
+
+print("Read a receipt from a photo")
+receipt = Image.new("RGB", (900, 1200), "white")
+ink = ImageDraw.Draw(receipt)
+font = ImageFont.load_default(size=54)
+for i, (left, right) in enumerate([("EXAMPLE FUELS", ""), ("Unleaded E10", ""), ("Litres", "31.52"), ("Price per litre", "1.329"), ("TOTAL", "£41.89")]):
+    ink.text((60, 120 + i * 130), left, "black", font=font)
+    ink.text((640, 120 + i * 130), right, "black", font=font)
+receipt.save(OUT / "receipt.jpg")
+adb("push", str(OUT / "receipt.jpg"), "/sdcard/Pictures/receipt.jpg")
+adb("shell", "content", "call", "--method", "scan_file", "--uri", "content://media", "--arg", "/sdcard/Pictures/receipt.jpg")
+start()
+tap("Fuel")
+tap("Use a photo")
+time.sleep(4)
+shot("9-picker")
+tap("Photo taken", part=True)
+find("Read from the photo", part=True, seconds=60)
+shot("10-receipt")
+find("31.52")
+find("41.89")
+adb("shell", "am", "force-stop", APP)
 
 print("Restart and update over the top")
 adb("shell", "am", "force-stop", APP)

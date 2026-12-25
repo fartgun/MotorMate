@@ -43,6 +43,7 @@ object Routes {
     fun cause(code: String, id: String? = null) = "cause/$code?id=${id.orEmpty()}"
     fun symptom(seriesId: String) = "symptom/$seriesId"
     const val OIL = "oil"
+    const val MONEY = "money"
     fun job(id: String? = null) = "job?id=${id.orEmpty()}"
     fun part(id: String) = "part/$id"
     fun spec(id: String? = null) = "spec?id=${id.orEmpty()}"
@@ -101,6 +102,7 @@ private fun Screens(model: AppViewModel, state: UiState.Ready, car: CarView, qui
         withArgs("cause/{code}?id={id}") { CauseScreen(model, car, it("code")!!, it("id"), back) }
         withArgs("symptom/{id}") { SymptomScreen(model, car, it("id")!!, go, back) }
         composable(Routes.OIL) { OilScreen(model, car, go, back) }
+        composable(Routes.MONEY) { MoneyScreen(model, car, go, back) }
         withArgs("job?id={id}") { JobScreen(model, car, it("id"), go, back) }
         withArgs("part/{id}") { PartScreen(model, car, it("id")!!, go, back) }
         withArgs("spec?id={id}") { SpecScreen(model, car, it("id"), back) }

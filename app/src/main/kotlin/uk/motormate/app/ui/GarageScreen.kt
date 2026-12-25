@@ -39,11 +39,10 @@ import uk.motormate.app.R
 import uk.motormate.app.domain.CarView
 import uk.motormate.app.domain.NextUp
 import uk.motormate.app.domain.Renewal
-import uk.motormate.core.CostSummary
+import uk.motormate.core.Costs
 import uk.motormate.core.EntryType
 import uk.motormate.core.SystemHealth
 import uk.motormate.core.daysText
-import uk.motormate.core.milesText
 import uk.motormate.core.pounds
 import uk.motormate.core.uk
 import java.util.Locale
@@ -92,7 +91,7 @@ fun GarageScreen(car: CarView, go: (String) -> Unit, tabs: @Composable () -> Uni
         }
 
         Heading("What it costs")
-        CostLines(car.costs)
+        CostLines(car, go)
 
         if (car.renewals.isNotEmpty()) {
             Heading("Paperwork")
@@ -111,6 +110,7 @@ private fun NextLine(number: Int, item: NextUp, go: (String) -> Unit) {
                 when (val t = item.target) {
                     is NextUp.Target.OpenEntry -> Routes.entry(t.id)
                     is NextUp.Target.OpenCase -> Routes.case(t.code)
+                    NextUp.Target.OpenMoney -> Routes.MONEY
                     is NextUp.Target.OpenJob -> Routes.job(t.id)
                     NextUp.Target.LogOil -> Routes.add(EntryType.OIL)
                 },
@@ -141,24 +141,25 @@ private fun HealthLine(h: SystemHealth) {
 }
 
 @Composable
-private fun CostLines(c: CostSummary) {
-    if (c.since == null) {
-        Faded("No costs logged yet. Add a price to a fill-up, part or job and it counts here.")
-        return
+private fun CostLines(car: CarView, go: (String) -> Unit) {
+    val c = car.trueCost()
+    if (c == null) Faded("No costs logged yet. Add a price to a fill-up, part or job and it counts here.")
+    else {
+        val perMile = c.pencePerMile
+        val perMonth = c.perMonth
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (perMile != null) Figure(perMileText(perMile), "a mile")
+            if (perMonth != null) Figure(pounds(perMonth), "a month")
+            car.fuel.averageMpg?.let { Figure(String.format(Locale.UK, "%.1f", it), "mpg") }
+            if (perMile == null || perMonth == null) Figure(pounds(car.spentLast30Days), "last 30 days")
+        }
+        if (perMile == null) Faded("Cost per mile appears once there are ${Costs.MIN_MILES} miles of costs to go on.")
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Figure(pounds(c.last30Days), "last 30 days")
-        Figure(pounds(c.total), "since ${c.since!!.uk()}")
-    }
-    val perMile = c.pencePerMile
-    Faded(
-        if (perMile != null) String.format(Locale.UK, "%.1fp a mile over %s, not counting what you paid for the car.", perMile, milesText(c.miles!!))
-        else "Cost per mile appears once there are 250 miles of costs to go on.",
-    )
+    QuietButton("See where it goes") { go(Routes.MONEY) }
 }
 
 @Composable
-private fun Figure(value: String, label: String) = Column {
+fun Figure(value: String, label: String) = Column {
     Text(value, style = MaterialTheme.typography.headlineMedium)
     Faded(label, style = MaterialTheme.typography.bodySmall)
 }

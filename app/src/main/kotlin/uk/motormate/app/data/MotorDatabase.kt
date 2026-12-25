@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.Flow
         SymptomDetail::class, RenewalDetail::class, ShiftDetail::class, Part::class, PartEvent::class, Job::class,
         Spec::class, Link::class, Attachment::class, CodeNote::class, SentReminder::class, Cause::class,
     ],
-    version = 2,
-    autoMigrations = [AutoMigration(1, 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
 )
 @TypeConverters(Converters::class)
 abstract class MotorDatabase : RoomDatabase() {

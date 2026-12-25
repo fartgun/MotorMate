@@ -50,4 +50,21 @@ class MigrationTest {
         assertEquals("P0016", db.dao().allFaults().single().code)
         db.close()
     }
+
+    @Test fun `history from version 2 opens in today's version`() = runTest {
+        helper.createDatabase("two.db", 2).use {
+            it.execSQL(
+                "INSERT INTO vehicle (id,name,make,model,engine,fuel,gearbox,registration,vin,archived,archivedReason,createdAt,oilRangeMl) " +
+                    "VALUES ('car','Example','','','','','','','',0,'',1,1000)",
+            )
+            it.execSQL(
+                "INSERT INTO entry (id,vehicleId,type,date,dateApprox,odometer,odometerSuspect,title,costPence,notes,createdAt,updatedAt) " +
+                    "VALUES ('f','car','FUEL','2026-01-02',0,60000,0,'',4000,'kept',1,1)",
+            )
+        }
+        val db = Room.databaseBuilder(context, MotorDatabase::class.java, "two.db").allowMainThreadQueries().build()
+        assertEquals(1000, db.dao().allVehicles().single().oilRangeMl)
+        assertEquals("kept", db.dao().allEntries().single().notes)
+        db.close()
+    }
 }

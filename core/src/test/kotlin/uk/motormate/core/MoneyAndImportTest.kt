@@ -28,25 +28,90 @@ class MoneyAndImportTest {
         assertEquals("-£1.05", pounds(-105))
     }
 
+    private fun day(text: String) = LocalDate.parse(text)
+
     @Test fun `cost per mile leaves out the price of the car and waits for enough miles`() {
         val items = listOf(
-            CostItem(LocalDate.parse("2026-05-01"), EntryType.PURCHASE, 200_000),
-            CostItem(LocalDate.parse("2026-05-01"), EntryType.FUEL, 5000),
-            CostItem(LocalDate.parse("2026-06-20"), EntryType.FUEL, 5000),
+            CostItem(day("2026-05-01"), EntryType.PURCHASE, 200_000),
+            CostItem(day("2026-05-01"), EntryType.FUEL, 5000),
+            CostItem(day("2026-06-20"), EntryType.FUEL, 5000),
         )
-        fun readings(end: Int) = listOf(Reading("a", LocalDate.parse("2026-05-01"), 1000), Reading("b", today, end))
-        val s = Costs.summary(today, items, readings(2000))
+        fun readings(end: Int) = listOf(Reading("a", day("2026-05-01"), 1000), Reading("b", today, end))
+        val s = Costs.trueCost(today, items, readings(2000))!!
         assertEquals(10_000, s.total)
-        assertEquals(5000, s.last30Days)
+        assertEquals(5000, Costs.spentLast30Days(today, items))
         assertEquals(10.0, s.pencePerMile!!, 0.001)
-        assertNull(Costs.summary(today, items, readings(1100)).pencePerMile)
+        assertNull(Costs.trueCost(today, items, readings(1100))!!.pencePerMile)
+        assertNull(Costs.trueCost(today, emptyList(), readings(2000)))
     }
 
     @Test fun `costs from before the first reading don't inflate cost per mile`() {
-        val items = listOf(CostItem(LocalDate.parse("2026-01-01"), EntryType.FUEL, 99_000), CostItem(LocalDate.parse("2026-06-01"), EntryType.FUEL, 5000))
-        val s = Costs.summary(today, items, listOf(Reading("a", LocalDate.parse("2026-05-01"), 1000), Reading("b", today, 1500)))
+        val items = listOf(CostItem(day("2026-01-01"), EntryType.FUEL, 99_000), CostItem(day("2026-06-01"), EntryType.FUEL, 5000))
+        val s = Costs.trueCost(today, items, listOf(Reading("a", day("2026-05-01"), 1000), Reading("b", today, 1500)))!!
         assertEquals(104_000, s.total)
         assertEquals(10.0, s.pencePerMile!!, 0.001)
+        assertEquals(day("2026-05-01"), s.milesFrom)
+    }
+
+    @Test fun `insurance counts only for the days it has covered`() {
+        val items = listOf(CostItem(day("2026-06-01"), EntryType.INSURANCE, 36_500, until = day("2027-05-31")))
+        val s = Costs.trueCost(today, items, emptyList())!!
+        assertEquals(3000, s.total)
+        assertEquals("a year at £1 a day", 3043, s.perMonth)
+        assertEquals(1000, Costs.trueCost(today, items, emptyList(), lastDays = 10)!!.total)
+    }
+
+    @Test fun `lost value is spread over the time owned and shown on its own line`() {
+        val value = CarValue(200_000, day("2025-06-30"), 163_500, day("2026-06-30"))
+        val s = Costs.trueCost(today, emptyList(), emptyList(), value, lastDays = 101)!!
+        assertEquals(CostKind.VALUE, s.lines.single().kind)
+        assertEquals(10_000, s.total)
+    }
+
+    private fun fill(date: String, miles: Int?, litres: Double, pence: Int? = null, full: Boolean = true, missed: Boolean = false) =
+        FillUp(date, day(date), miles, (litres * 1000).toInt(), pence, full, missed)
+
+    @Test fun `mpg runs from brim to brim, with part fills added in`() {
+        val s = Fuel.summary(listOf(fill("2026-01-01", 1000, 30.0), fill("2026-01-05", 1100, 10.0, 1400, full = false), fill("2026-01-10", 1400, 26.36828, 3600)))
+        assertEquals(1, s.tanks.size)
+        assertEquals(50.0, s.averageMpg!!, 0.01)
+        assertEquals(5000, s.tanks[0].pence)
+        assertEquals("the first fill's litres were burnt before the count started", 36_368, s.tanks[0].ml)
+    }
+
+    @Test fun `a missed fill-up breaks the chain, and a brim without a reading doesn't`() {
+        val broken = Fuel.summary(listOf(fill("2026-01-01", 1000, 30.0), fill("2026-01-10", 1700, 30.0, missed = true), fill("2026-01-20", 2000, 27.27654)))
+        assertEquals(listOf(300), broken.tanks.map { it.miles })
+        val carried = Fuel.summary(listOf(fill("2026-01-01", 1000, 30.0), fill("2026-01-10", null, 20.0), fill("2026-01-20", 1500, 25.4609)))
+        assertEquals(50.0, carried.averageMpg!!, 0.01)
+    }
+
+    @Test fun `an impossible tank is doubted and left out of the average`() {
+        val s = Fuel.summary(listOf(fill("2026-01-01", 1000, 30.0), fill("2026-01-10", 1300, 30.0), fill("2026-01-20", 1600, 30.0), fill("2026-01-25", 1900, 30.0), fill("2026-01-30", 2700, 30.0)))
+        assertEquals(listOf(false, false, false, true), s.tanks.map { it.doubt != null })
+        assertEquals(45.46, s.averageMpg!!, 0.01)
+    }
+
+    @Test fun `an unusual drop is flagged only against enough earlier tanks`() {
+        val usual = listOf(fill("2026-01-01", 1000, 30.0), fill("2026-01-10", 1300, 30.0), fill("2026-01-20", 1600, 30.0), fill("2026-01-30", 1900, 30.0))
+        val s = Fuel.summary(usual + fill("2026-02-10", 2140, 30.0))
+        assertEquals(20, s.drop!!.percent)
+        assertNull(Fuel.summary(usual + fill("2026-02-10", 2180, 30.0)).drop)
+        assertNull(Fuel.summary(usual.take(2) + fill("2026-02-10", 1540, 30.0)).drop)
+    }
+
+    @Test fun `a receipt is read by finding the numbers that multiply up`() {
+        val r = PumpText.read("EXAMPLE FUELS\nPump 4 Unleaded\n32.46 L @ 134.9 p/l\nTOTAL £43.79\nVAT 20.00% 7.30\n24/12/2026 18:32")
+        assertEquals(PumpReading(32_460, 4379, 134.9, true), r)
+        val pump = PumpText.read("43.79\n32.46\n1.349")
+        assertEquals(32_460 to 4379, pump.ml to pump.pence)
+        assertTrue(pump.adds)
+    }
+
+    @Test fun `numbers that don't add up are only used when they're labelled`() {
+        val r = PumpText.read("Litres 31.02\nTOTAL £43.79\nCard ending 1234")
+        assertEquals(PumpReading(31_020, 4379, null, false), r)
+        assertEquals(PumpReading(null, null, null, false), PumpText.read("12.34\n56.78\nhello"))
     }
 
     private val file = """

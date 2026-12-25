@@ -59,6 +59,9 @@ data class Vehicle(
     val createdAt: Long = 0,
     /** Oil between the dipstick's two marks, from the handbook. Without it, oil use can't be given in litres. */
     val oilRangeMl: Int? = null,
+    /** What the owner reckons it's worth, and when they last looked. */
+    val valuePence: Int? = null,
+    val valueOn: Day? = null,
 )
 
 @Serializable

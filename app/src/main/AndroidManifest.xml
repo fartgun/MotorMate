@@ -33,6 +33,9 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
         </provider>
 
+        <!-- The receipt reader comes with Google's usage reporting. Without this, it has nowhere to send any. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+
         <!-- Our Application class starts WorkManager itself so that Hilt can build the workers. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

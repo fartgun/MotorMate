@@ -201,6 +201,32 @@ class ScreensTest {
         shot("oil-tracker")
     }
 
+    @Test fun `the money screen shows where it goes and saves what the car is worth`() {
+        example()
+        val shift = java.time.temporal.ChronoUnit.DAYS.between(Example.today, java.time.LocalDate.now())
+        runBlocking { Example.fills.forEach { garage.save(it.copy(entry = it.entry.copy(date = it.entry.date.plusDays(shift)))) } }
+        start()
+        shot("garage-costs")
+        ui.onNodeWithText("See where it goes").performScrollTo().performClick()
+        waitFor("Insurance, tax and MOT", "What you paid")
+        shot("money")
+        ui.onNodeWithText("Log a fill-up").performScrollTo()
+        shot("money-fuel")
+        ui.onNode(hasSetTextAction() and hasText("Worth now")).performScrollTo().performTextInput("1200")
+        ui.onNodeWithText("Save this value").performScrollTo().performClick()
+        waitFor("You put it at")
+        shot("money-worth")
+        assertEquals(120_000, runBlocking { db.dao().allVehicles() }.single().valuePence)
+    }
+
+    @Test fun `a fill-up form offers to read the pump`() {
+        example()
+        start()
+        ui.onNodeWithText("Fuel").performClick()
+        waitFor("Photograph pump or receipt")
+        shot("fill-up")
+    }
+
     /** Runs only where a real seed file exists, which is never on GitHub. */
     @Test fun `the owner's seed file loads and draws`() {
         val file = File("../seed").listFiles()?.firstOrNull { it.name.endsWith(".json") && it.name != "seed.example.json" }

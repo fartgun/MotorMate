@@ -14,7 +14,12 @@ import uk.motormate.core.CaseFile
 import uk.motormate.core.CaseFiles
 import uk.motormate.core.Connection
 import uk.motormate.core.CostItem
-import uk.motormate.core.CostSummary
+import uk.motormate.core.CarValue
+import uk.motormate.core.FillUp
+import uk.motormate.core.Fuel
+import uk.motormate.core.FuelSummary
+import uk.motormate.core.Tank
+import uk.motormate.core.TrueCost
 import uk.motormate.core.Costs
 import uk.motormate.core.Due
 import uk.motormate.core.EntryType
@@ -45,6 +50,7 @@ import uk.motormate.core.uk
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Everything stored about one car, exactly as saved. */
 data class CarData(
@@ -73,6 +79,7 @@ data class NextUp(val title: String, val reason: String, val urgency: Double, va
         data class OpenJob(val id: String) : Target
         data class OpenEntry(val id: String) : Target
         data class OpenCase(val code: String) : Target
+        data object OpenMoney : Target
         data object LogOil : Target
     }
 }
@@ -132,9 +139,36 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
         }
     }
 
-    val costs: CostSummary = Costs.summary(
-        today, entries.mapNotNull { e -> e.entry.costPence?.let { CostItem(e.entry.date, e.entry.type, it) } }, readings,
+    private val costItems = entries.mapNotNull { e -> e.entry.costPence?.let { CostItem(e.entry.date, e.entry.type, it, e.renewal?.expiresOn) } }
+    val spentLast30Days: Int = Costs.spentLast30Days(today, costItems)
+
+    /** What was paid for the car against what it's worth, when both are known. */
+    val value: CarValue? = entries.lastOrNull { it.entry.type == EntryType.PURCHASE }?.let { bought ->
+        val paid = bought.entry.costPence
+        val worth = vehicle.valuePence
+        val asOf = vehicle.valueOn
+        if (paid == null || worth == null || asOf == null || asOf < bought.entry.date) null else CarValue(paid, bought.entry.date, worth, asOf)
+    }
+
+    /** Over the last so many days, or for as long as the car has been owned. */
+    fun trueCost(lastDays: Long? = null): TrueCost? = Costs.trueCost(today, costItems, readings, value, lastDays)
+
+    val fuel: FuelSummary = Fuel.summary(
+        entries.filter { it.fuel != null }.map { e ->
+            FillUp(e.entry.id, e.entry.date, e.entry.odometer?.takeIf { !e.entry.odometerSuspect }, e.fuel!!.ml, e.entry.costPence, e.fuel.fullTank, e.fuel.missedPrevious)
+        },
     )
+
+    /** Things on the timeline that could go with a drop in mpg. Offered as places to look, never as the reason. */
+    fun fuelClues(tank: Tank): List<Moment> {
+        val during = moments.filter { it.date >= tank.from.date && it.date <= tank.to.date }
+        val open = Story.openCodes(moments).filter { it.date <= tank.to.date }
+        return (open + during.filter { it.code != null || it.type == EntryType.SYMPTOM || it.changesTheCar || (it.oilPercent ?: 100) <= 0 })
+            .distinctBy { it.id }.sortedWith(STORY_ORDER)
+    }
+
+    /** Miles driven for work in the last [days], from imported or typed shifts. */
+    fun workMiles(days: Long): Int = entries.filter { it.shift != null && it.entry.date > today.minusDays(days) }.sumOf { it.shift!!.milesTenths } / 10
 
     val nextUp: List<NextUp> = buildNextUp()
 
@@ -268,6 +302,9 @@ class CarView(val data: CarData, val today: LocalDate, private val oilCheckEvery
         Story.openCodes(moments).forEach { m ->
             val why = Story.connections(m, moments).firstOrNull { c -> momentById[c.otherId]?.code == m.code }?.text
             out += NextUp("Look into ${m.code}", why ?: "Seen ${m.date.uk()}", 1.4, NextUp.Target.OpenCase(m.code!!))
+        }
+        fuel.drop?.takeIf { it.tank.to.date >= today.minusDays(30) }?.let {
+            out += NextUp("Look into the mpg", "The last tank did ${it.tank.mpg.roundToInt()} mpg, ${it.percent}% below the usual ${it.usual.roundToInt()}", 1.2, NextUp.Target.OpenMoney)
         }
         renewals.filter { it.daysLeft <= 60 }.forEach {
             val reason = if (it.daysLeft < 0) "Ran out ${it.expires.uk()}" else "Runs out in ${daysText(it.daysLeft)}, on ${it.expires.uk()}"

@@ -5,7 +5,7 @@ The guiding rule: **a feature that only stores data and never joins it to anythi
 
 ## State
 
-Phases 1 and 2 are built. Next is phase 3. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
+Phases 1 to 3 are built. Next is phase 4. Build one phase at a time. Ask the owner before phase 6 (trips, OBD2).
 
 | Phase | Contents |
 |---|---|
@@ -39,6 +39,10 @@ Phases 1 and 2 are built. Next is phase 3. Build one phase at a time. Ask the ow
   miles and odometer readings only. `ShiftDetail.drops` and `mileagePayPence` are left over from 0.1.0 and only kept.
 - Oil use needs 300 miles between dipstick checks before anything is claimed. Litres need the size of the dipstick range,
   given by the owner or learned from a level checked either side of a top-up.
+- Mpg needs typed odometer readings and full tanks either side. An alert needs a 15% drop against at least three earlier tanks.
+- Insurance, tax and MOT costs are spread over the days they cover, and lost value evenly over ownership. What was paid for the car isn't a cost.
+- Receipts are read by ML Kit with the model inside the app, so nothing leaves the phone. Its usage reporting service is removed in the
+  manifest. `PumpText` only trusts numbers it can find, and the owner always checks them before saving.
 - Published causes (`KnownCauses`) are only saved once the owner touches one. The app reports facts and never says a fix worked.
 - Every status shows its reason. No evidence means "not known", never "fine". No scores or percentages.
 - Code meanings go in `FaultCodes.CHECKED` only with a source someone has read. Never invent specs, intervals or torques.

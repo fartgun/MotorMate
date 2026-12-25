@@ -32,10 +32,13 @@ import uk.motormate.app.data.Settings
 import uk.motormate.app.data.SettingsStore
 import uk.motormate.app.data.ThemeChoice
 import uk.motormate.app.data.Vehicle
+import uk.motormate.app.data.textIn
 import uk.motormate.app.domain.CarView
 import uk.motormate.core.EntryType
 import uk.motormate.core.CarMilesFile
 import uk.motormate.core.NotAShiftFile
+import uk.motormate.core.PumpReading
+import uk.motormate.core.PumpText
 import uk.motormate.core.uk
 import java.io.File
 import java.time.LocalDate
@@ -140,6 +143,11 @@ class AppViewModel @Inject constructor(
             if (r.noMiles > 0) "${r.noMiles} couldn't be used" else null,
         )
         say("Shifts: " + bits.joinToString(", ") + ".")
+    }
+
+    fun readPump(entryId: String, uri: Uri, done: (Attachment, PumpReading) -> Unit) = act {
+        val photo = photos.add(entryId, uri)
+        done(photo, PumpText.read(textIn(photos.file(photo.fileName))))
     }
 
     fun addClip(entryId: String, file: File, mimeType: String, added: (Attachment) -> Unit) = act { added(photos.addClip(entryId, file, mimeType)) }

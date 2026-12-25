@@ -68,8 +68,8 @@ data class Snapshot(
 ) {
     companion object {
         const val APP = "MotorMate"
-        /** Raised with every new table, so that an older app refuses the file instead of quietly dropping things. */
-        const val VERSION = 2
+        /** Raised with every new table or column, so that an older app refuses the file instead of quietly dropping things. */
+        const val VERSION = 3
     }
 }
 

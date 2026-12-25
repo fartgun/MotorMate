@@ -4,6 +4,7 @@ import uk.motormate.app.data.Attachment
 import uk.motormate.app.data.Cause
 import uk.motormate.app.data.Entry
 import uk.motormate.app.data.FaultDetail
+import uk.motormate.app.data.FuelDetail
 import uk.motormate.app.data.FullEntry
 import uk.motormate.app.data.Job
 import uk.motormate.app.data.OilDetail
@@ -56,6 +57,15 @@ object Example {
             attachments = listOf(Attachment("clip", "noise2", "clip.m4a", "audio/mp4", 1)),
         ),
         FullEntry(entry("work", EntryType.SHIFT, "2026-06-20", 64_900, pence = null), shift = ShiftDetail("work", "workmate:1", "Pizza place", 64_850, 500, 14, 2100)),
+    )
+
+    fun fill(id: String, date: String, miles: Int?, ml: Int, pence: Int, full: Boolean = true) =
+        FullEntry(entry(id, EntryType.FUEL, date, miles, pence = pence), fuel = FuelDetail(id, ml, full))
+
+    /** Four ordinary tanks, then a thirsty one while the code was on. */
+    val fills = listOf(
+        fill("f0", "2026-02-01", 60_700, 30_000, 4000), fill("f1", "2026-02-20", 61_050, 32_000, 4300), fill("f2", "2026-03-20", 61_900 + 100, 86_000, 11_500),
+        fill("f3", "2026-04-10", 62_500, 45_000, 6000), fill("f4", "2026-05-02", 63_100, 55_000, 7300), fill("f5", "2026-06-15", 64_600, 175_000, 23_600),
     )
 
     fun data(extra: List<FullEntry> = emptyList()) = CarData(car, entries + extra, listOf(pads), listOf(job), causes = listOf(cause))

@@ -25,8 +25,10 @@ android {
         applicationId = "uk.motormate.app"
         minSdk = 31
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
+        // Phones since about 2017, and the emulator. Leaving out the rest halves the download.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     signingConfigs {
@@ -95,6 +97,8 @@ dependencies {
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    // Reads receipts on the phone itself: the model is inside the app, so it works with no signal.
+    implementation(libs.mlkit.text)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

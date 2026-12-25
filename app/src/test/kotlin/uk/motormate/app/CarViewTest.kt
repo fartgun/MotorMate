@@ -77,4 +77,26 @@ class CarViewTest {
         assertTrue(due.reason, due.reason.startsWith("Due in "))
         assertTrue(due.milesLeft!! in 2000..2600)
     }
+
+    @Test fun `a thirsty tank points at what was going on at the time`() {
+        val v = Example.view(Example.fills)
+        val drop = v.fuel.drop!!
+        assertEquals("f5", drop.tank.to.id)
+        assertTrue(v.nextUp.toString(), v.nextUp.any { it.target == uk.motormate.app.domain.NextUp.Target.OpenMoney })
+        val clues = v.fuelClues(drop.tank).map { it.id }
+        assertTrue(clues.toString(), "back" in clues && "noise" in clues)
+        assertTrue("oil" !in clues)
+    }
+
+    @Test fun `a doubtful odometer never makes an mpg`() {
+        val bad = Example.fills.map { if (it.entry.id == "f5") it.copy(entry = it.entry.copy(odometerSuspect = true)) else it }
+        assertTrue(Example.view(bad).fuel.tanks.none { it.to.id == "f5" })
+    }
+
+    @Test fun `lost value counts only when both prices are known`() {
+        assertNull(view.value)
+        val v = uk.motormate.app.domain.CarView(Example.data().copy(vehicle = Example.car.copy(valuePence = 120_000, valueOn = Example.today)), Example.today)
+        assertEquals(30_000, v.trueCost()!!.lines.single { it.kind == uk.motormate.core.CostKind.VALUE }.pence)
+        assertTrue(view.trueCost()!!.lines.none { it.kind == uk.motormate.core.CostKind.VALUE })
+    }
 }
