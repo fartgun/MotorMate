@@ -1,0 +1,6 @@
+<!-- The only folders other apps can be handed files from: camera output, documents to share, and clips to play. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="shared" path="shared/" />
+    <files-path name="clips" path="photos/" />
+</paths>

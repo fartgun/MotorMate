@@ -1,0 +1,18 @@
+.gradle/
+build/
+.idea/
+.kotlin/
+*.iml
+local.properties
+captures/
+
+# Never commit signing keys, API keys or real car data
+*.jks
+*.keystore
+keystore.properties
+*.p12
+.env
+seed/*
+!seed/seed.example.json
+!seed/README.md
+*.motormate.zip
