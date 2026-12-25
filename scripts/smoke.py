@@ -69,6 +69,7 @@ def find(text, seconds=30, last=False, part=False, scroll=False):
         time.sleep(1)
     shot("failed")
     print(focus())
+    print("CRASHES\n" + adb("logcat", "-d", "-b", "crash"))
     print("\n".join(adb("logcat", "-d", "-t", "4000").splitlines()[-120:]))
     raise SystemExit(f"Couldn't find {text!r}. On screen: {[n.get('text') for n in nodes() if n.get('text')]}")
 

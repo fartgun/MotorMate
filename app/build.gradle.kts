@@ -25,8 +25,8 @@ android {
         applicationId = "uk.motormate.app"
         minSdk = 31
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.5.1"
+        versionCode = 8
+        versionName = "0.5.2"
         // Phones since about 2017, and the emulator. Leaving out the rest halves the download.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
